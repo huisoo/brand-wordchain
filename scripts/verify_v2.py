@@ -124,7 +124,7 @@ def main() -> int:
         page_count = sum(1 for p in (DIST / "b").glob("*/index.html"))
         ck.check("dist/b brand pages == 1,320", page_count == len(brands), str(page_count))
         ck.check("raw index.html contains <h1>브랜드 말잇기</h1>", "<h1>브랜드 말잇기</h1>" in index_html)
-        ck.check("raw index.html has crisp one-line intro", "진짜 브랜드 1개 vs 짝퉁 2개" in index_html and "GenRank 1,320개 브랜드 끝말잇기" in index_html)
+        ck.check("raw index.html has crisp one-line intro", "출근길 30초 · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기" in index_html)
         ck.check("raw index.html contains real genrank.com/ko-kr/e links",
                  len(re.findall(r'href="https://www\.genrank\.com/ko-kr/[ec]/', index_html)) >= 30,
                  str(len(re.findall(r'href="https://www\.genrank\.com/ko-kr/[ec]/', index_html))))
@@ -272,8 +272,8 @@ def main() -> int:
         ck.check("intro one-line fits (no clipping)",
                  page.evaluate("() => { const e = document.querySelector('.hero-intro'); return e.scrollWidth <= e.clientWidth + 1; }"),
                  page.evaluate("() => { const e = document.querySelector('.hero-intro'); return e.scrollWidth + '/' + e.clientWidth; }"))
-        ck.check("intro text names 진짜 브랜드 1개 vs 짝퉁 2개 + GenRank",
-                 "진짜 브랜드 1개 vs 짝퉁 2개" in intro.inner_text() and "GenRank 1,320개 브랜드 끝말잇기" in intro.inner_text())
+        ck.check("intro text names 출근길 30초 + 진짜 브랜드 1개 vs 짝퉁 2개",
+                 "출근길 30초" in intro.inner_text() and "진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기" in intro.inner_text())
         pills = page.locator(".mode-pill")
         ck.check("4 mode pills visible", pills.count() == 4 and all(pills.nth(i).is_visible() for i in range(4)),
                  str([pills.nth(i).inner_text().strip() for i in range(4)]))

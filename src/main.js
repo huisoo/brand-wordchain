@@ -18,6 +18,8 @@ import {
 } from './daily.js';
 import { createCollectionView, brandHref } from './ui/collection.js';
 import { createInsightsView } from './ui/insights.js';
+import { parseChallengeQuery } from './challenge.js';
+import { computeGraphReport } from './graph-report.js';
 
 const appEl = document.getElementById('app');
 
@@ -29,6 +31,9 @@ const TABS = ['play', 'daily', 'collection', 'data'];
 let dataset = null;
 let engine = null;
 let insights = null;
+let graphReport = null;
+let challengeQuery = null;
+let playTabChallenge = false;
 let dueumOn = readStoredBool(DUEUM_KEY, true);
 let modalOpen = false;
 let lastFocusedBeforeModal = null;
@@ -104,6 +109,21 @@ const app = {
   onRecord() {
     renderSide();
   },
+  onChallengeActive(active) {
+    playTabChallenge = Boolean(active);
+    updatePlayTabLabel();
+  },
+  exitChallenge() {
+    challengeQuery = null;
+    clearChallengeQueryFromUrl();
+    playTabChallenge = false;
+    updatePlayTabLabel();
+    if (gameCtrl) gameCtrl.newGame();
+  },
+  getGraphReport() {
+    if (!graphReport && dataset && engine) graphReport = computeGraphReport(dataset, { engine });
+    return graphReport;
+  },
   onResolve({ brand, correct, timedOut, deadEnd }) {
     collection = recordResult(collection, brand, {
       correct,
@@ -130,10 +150,34 @@ const app = {
     switchTab(tab);
   },
   requestInfinite() {
+    if (playTabChallenge || challengeQuery) {
+      challengeQuery = null;
+      clearChallengeQueryFromUrl();
+      playTabChallenge = false;
+      updatePlayTabLabel();
+    }
     switchTab('play');
     if (gameCtrl) gameCtrl.newGame();
   },
 };
+
+function updatePlayTabLabel() {
+  const btn = document.getElementById('tab-play');
+  if (!btn) return;
+  btn.textContent = playTabChallenge ? '친구 도전' : '무한 도전';
+  btn.classList.toggle('is-challenge', playTabChallenge);
+}
+
+function clearChallengeQueryFromUrl() {
+  try {
+    const url = new URL(location.href);
+    ['challenge', 'target', 'name'].forEach((k) => url.searchParams.delete(k));
+    const search = url.searchParams.toString();
+    history.replaceState(null, '', `${url.pathname}${search ? `?${search}` : ''}${url.hash}`);
+  } catch {
+    // history API unavailable — the game still works
+  }
+}
 
 function logoMark(size = 40) {
   return `<svg class="logo-mark" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true">
@@ -193,7 +237,8 @@ function renderShell() {
         <button type="button" class="info-btn" data-open-info>규칙</button>
       </header>
 
-      <p class="hero-intro"><strong>진짜 브랜드 1개 vs 짝퉁 2개</strong> — GenRank ${formatNumber(dataset.count)}개 브랜드 끝말잇기</p>
+      <p class="hero-intro"><strong>출근길 30초</strong> · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기</p>
+      <p class="hero-sub">아는 줄 알았던 브랜드의 진짜 이름 찾기 · 친구와 같은 5문제 대결</p>
       ${tabsHTML()}
 
       <main class="layout">
@@ -215,9 +260,10 @@ function renderShell() {
     <div id="toast-root" aria-live="polite"></div>`;
 
   collectionView = createCollectionView(document.getElementById('panel-collection'), engine, app);
-  insightsView = createInsightsView(document.getElementById('panel-data'), dataset, insights, engine, app);
+  insightsView = createInsightsView(document.getElementById('panel-data'), dataset, insights, engine, app, () => app.getGraphReport());
   renderSide();
   updateCollectionBadge();
+  updatePlayTabLabel();
 }
 
 function renderSide() {
@@ -283,10 +329,10 @@ function updateCollectionBadge() {
   }
 }
 
-function mountController() {
+function mountController(autoStart = true) {
   if (gameCtrl) return gameCtrl;
   const root = document.getElementById('panel-game');
-  gameCtrl = mountGame(root, engine, app);
+  gameCtrl = mountGame(root, engine, app, { autoStart });
   return gameCtrl;
 }
 
@@ -334,10 +380,11 @@ function switchTab(tab, { updateHash = true } = {}) {
   updateCollectionBadge();
   if (updateHash) {
     try {
+      const base = `${location.pathname}${location.search}`;
       if (tab === 'play') {
-        history.replaceState(null, '', `${location.pathname}${location.search}`);
+        history.replaceState(null, '', base);
       } else {
-        history.replaceState(null, '', `#${tab}`);
+        history.replaceState(null, '', `${base}#${tab}`);
       }
     } catch {
       // history API unavailable — tabs still work
@@ -385,6 +432,8 @@ function infoModalHTML() {
               <li><b>오늘의 5문제</b>: KST 날짜로 정해지는 5문제 데일리 스프린트. 하루 한 번 풀면 <b>연속 도전 일수</b>가 쌓이고, 결과를 <code>🟩🟥</code> 이모지 그리드로 공유할 수 있어요. 다음 날 자정(KST)까지 남은 시간이 카운트다운으로 보입니다.</li>
               <li><b>내 브랜드 도감</b>: 플레이하며 만난 진짜 브랜드를 이 기기(localStorage)에 기록합니다. 맞히면 마스터, 틀리면 속음, 끝 글자로 이을 브랜드가 없으면 한방으로 모아요. 카드를 누르면 브랜드별 도감 페이지(<code>/b/브랜드</code>)로 이동합니다.</li>
               <li><b>이번 주 데이터</b>: 이번 주 스냅샷에서 계산한 순위 상승 TOP 5, 가장 많이 끝나는/시작하는 글자 허브, 카테고리 분포를 보여 주고, 1,320개 브랜드를 바로 검색할 수 있어요.</li>
+              <li><b>이번 주 발견 리포트</b>: 1,320개 브랜드를 ‘끝 글자 → 첫 글자’ 그래프로 놓고 계산한 발견 5가지 — 최장 체인(현재 스냅샷 기준 최대 100개 이상), 블랙홀 글자, 도달 불가 브랜드, 카테고리별 한방 비율, 점수 상위 10% vs 나머지 90% 비교를 숫자와 링크로 보여 줘요.</li>
+              <li><b>친구 도전장</b>: 결과 화면의 <b>친구에게 같은 문제 보내기</b>가 <code>/?challenge=시드&amp;target=점수</code> 링크를 복사합니다. 친구가 열면 같은 5문제(날짜 시드는 오늘의 5문제와 동일)를 풀고 목표 점수와 비교해 <b>승리·무승부·재도전</b>을 확인하며, 내 점수로 도전장을 다시 보낼 수 있어요. 서버·로그인 없이 URL만으로 동작합니다.</li>
               <li><b>결과 화면</b>: 한 판이 끝나면 <b>틀린 브랜드 다시 도전</b>, <b>약한 카테고리 집중 도전</b>, <b>오늘의 5문제</b>로 바로 이어 갈 수 있고, 이번 판에 나온 브랜드로 발견한 실제 데이터(최고 상승·한방·최다 카테고리·이어 치기 후보)를 숫자와 링크로 확인할 수 있어요.</li>
             </ul>
           </section>
@@ -504,14 +553,35 @@ async function boot() {
     };
     loadLocalState();
     renderShell();
-    mountController();
-    updateActiveController();
-    const hash = (location.hash || '').replace('#', '');
-    if (['daily', 'collection', 'data'].includes(hash)) switchTab(hash, { updateHash: false });
-    else switchTab('play', { updateHash: false });
+    challengeQuery = parseChallengeQuery(location.search);
+    if (challengeQuery) {
+      mountController(false);
+      updateActiveController();
+      switchTab('play', { updateHash: false });
+      gameCtrl.startChallenge(challengeQuery);
+    } else {
+      mountController(true);
+      updateActiveController();
+      const hash = (location.hash || '').replace('#', '');
+      if (['daily', 'collection', 'data'].includes(hash)) switchTab(hash, { updateHash: false });
+      else switchTab('play', { updateHash: false });
+    }
+    scheduleGraphReport();
   } catch (error) {
     renderBootError(error);
   }
+}
+
+function scheduleGraphReport() {
+  const run = () => {
+    try {
+      app.getGraphReport();
+    } catch {
+      // report is optional for the game flow — it recomputes lazily on the data tab
+    }
+  };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 2000 });
+  else window.setTimeout(run, 80);
 }
 
 boot();

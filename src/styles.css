@@ -3284,3 +3284,344 @@ a.choice-card--revealed.is-real:hover {
     font-size: 12.5px;
   }
 }
+
+/* ========================================================================
+   v3 — 이번 주 발견 리포트 · 친구 도전장 · 첫 화면 한 줄 소개
+   ======================================================================== */
+
+.hero-sub {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.summary-actions--grid .secondary-btn--wide {
+  grid-column: 1 / -1;
+}
+
+/* ---- challenge banner -------------------------------------------------- */
+
+.challenge-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 16px 0;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--blue-wash);
+  color: var(--ink);
+}
+
+.challenge-banner__badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.challenge-banner__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.challenge-banner__exit {
+  flex-shrink: 0;
+  appearance: none;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid rgba(49, 130, 246, 0.25);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--blue-deep);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.challenge-outcome {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.challenge-outcome--win {
+  background: var(--green-fill);
+  color: var(--green);
+}
+
+.challenge-outcome--draw {
+  background: var(--blue-wash);
+  color: var(--blue-deep);
+}
+
+.challenge-outcome--lose {
+  background: var(--red-fill);
+  color: var(--red);
+}
+
+.challenge-outcome--done {
+  background: var(--canvas);
+  color: var(--ink-2);
+}
+
+/* ---- discovery report --------------------------------------------------- */
+
+.discovery-report {
+  margin-bottom: 14px;
+}
+
+.discovery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discovery-card {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.discovery-kicker {
+  margin: 0 0 3px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--blue);
+}
+
+.discovery-headline {
+  margin: 0 0 5px;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.discovery-detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.discovery-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.chain-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.chain-chip:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.chain-arrow {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.chain-gap {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.discovery-chain-all {
+  margin-top: 6px;
+}
+
+.discovery-chain-all summary {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--blue);
+  cursor: pointer;
+}
+
+.discovery-chain-full {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+
+.discovery-chain-full a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.discovery-chain-full a:hover {
+  color: var(--blue);
+}
+
+.discovery-syllables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.syl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.syl-chip b {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.syl-chip--dead {
+  border-color: var(--line);
+  background: var(--red-fill);
+  color: #a33b45;
+}
+
+.discovery-evidence {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.discovery-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+}
+
+.discovery-stat span {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-3);
+  letter-spacing: -0.01em;
+}
+
+.discovery-stat strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.discovery-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+
+.discovery-brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.discovery-brand {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.discovery-brand:hover {
+  color: var(--blue);
+}
+
+.discovery-ext {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.discovery-summary {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+@media (max-width: 560px) {
+  .hero-sub {
+    font-size: 11px;
+    margin: -6px 0 8px;
+    letter-spacing: -0.03em;
+  }
+
+  .challenge-banner {
+    margin: 10px 12px 0;
+    padding: 7px 8px;
+  }
+
+  .challenge-banner__text {
+    font-size: 11.5px;
+  }
+
+  .discovery-headline {
+    font-size: 14px;
+  }
+
+  .discovery-stat strong {
+    font-size: 11.5px;
+  }
+}

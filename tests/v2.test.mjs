@@ -426,7 +426,8 @@ test('prerender: home HTML has semantic content, real GenRank links, brand direc
     assert.ok(home.includes('<div id="app">'));
     assert.ok(home.includes('<h1>브랜드 말잇기</h1>'));
     assert.ok(home.includes('진짜 브랜드 1개 vs 짝퉁 2개'));
-    assert.ok(home.includes('GenRank 1,320개 브랜드 끝말잇기'));
+    assert.ok(home.includes('출근길 30초 · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기'));
+    assert.ok(home.includes('친구와 같은 5문제 대결'));
     assert.ok(home.includes('data/dummy') === false);
     // real external GenRank brand/category links + internal brand directory links
     const external = home.match(/href="https:\/\/www\.genrank\.com\/ko-kr\/[ec]\//g) || [];

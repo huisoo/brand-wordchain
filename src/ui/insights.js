@@ -4,6 +4,7 @@ import { formatNumber } from '../engine.js';
 import { searchBrands } from '../collection.js';
 import { brandHref } from './collection.js';
 import { esc, linkAttrs } from './dom.js';
+import { discoveryReportHTML } from './discovery.js';
 
 function deltaBadge(delta) {
   if (delta > 0) return `<span class="delta delta--up">▲${formatNumber(delta)}</span>`;
@@ -11,7 +12,7 @@ function deltaBadge(delta) {
   return '<span class="delta delta--same">–</span>';
 }
 
-export function createInsightsView(root, dataset, insights, engine, app) {
+export function createInsightsView(root, dataset, insights, engine, app, getReport = null) {
   const state = { query: '' };
   const snap = insights.snapshot;
 
@@ -50,8 +51,10 @@ export function createInsightsView(root, dataset, insights, engine, app) {
 
   function render() {
     const snapLabel = `${esc(snap.weekStart)} · ${esc(snap.weekLabel)}`;
+    const report = typeof getReport === 'function' ? getReport() : null;
     root.innerHTML = `
       <div class="insights-panel">
+        ${discoveryReportHTML(report)}
         <section class="panel-card" aria-labelledby="data-title">
           <div class="panel-head">
             <div>

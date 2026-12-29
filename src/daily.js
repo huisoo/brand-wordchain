@@ -42,12 +42,12 @@ export function dailySeed(dateKey) {
 }
 
 /**
- * Deterministic 5 brands for a KST date: familiarity-weighted sample without
- * replacement from recognizable short brands. Same dateKey + same dataset →
- * always the same 5 brands in the same order.
+ * Deterministic familiarity-weighted sample of `count` brands from a seed string.
+ * Same seed + same dataset → always the same brands in the same order.
+ * Shared by 오늘의 5문제 (daily:YYYY-MM-DD) and 친구 도전장 (challenge:<seed>).
  */
-export function pickDailyBrands(engine, dateKey, count = DAILY_COUNT) {
-  const rng = createRng(dailySeed(dateKey));
+export function pickBrandsBySeed(engine, seed, count = DAILY_COUNT) {
+  const rng = createRng(seed);
   const brands = engine.brands;
   const shortPool = brands.filter((b) => b.name.length <= 5 && (b.score || 0) >= 80);
   const midPool = brands.filter((b) => b.name.length <= 6 && (b.score || 0) >= 40);
@@ -83,6 +83,15 @@ export function pickDailyBrands(engine, dateKey, count = DAILY_COUNT) {
     picked.push(chosen);
   }
   return picked;
+}
+
+/**
+ * Deterministic 5 brands for a KST date: familiarity-weighted sample without
+ * replacement from recognizable short brands. Same dateKey + same dataset →
+ * always the same 5 brands in the same order.
+ */
+export function pickDailyBrands(engine, dateKey, count = DAILY_COUNT) {
+  return pickBrandsBySeed(engine, dailySeed(dateKey), count);
 }
 
 export function createEmptyDailyRecord() {

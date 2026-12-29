@@ -13,6 +13,10 @@ import { createEngine, createRng, formatNumber, rankDelta } from '../src/engine.
 import { buildFakeChoices, CURATED_COUNT } from '../src/fakes.js';
 import { decompose, dueumSyllable } from '../src/hangul.js';
 import { computeWeeklyInsights, safeBrandUrl } from '../src/insights.js';
+import { computeGraphReport } from '../src/graph-report.js';
+import { discoveryCardsHTML, discoverySummaryHTML } from '../src/ui/discovery.js';
+import { defaultChallengeSeed } from '../src/challenge.js';
+import { kstDateKey } from '../src/daily.js';
 
 export const SITE_URL = 'https://brand-wordchain.vercel.app';
 const GENRANK_URL = 'https://www.genrank.com/ko-kr';
@@ -95,6 +99,7 @@ export function buildFeaturedChain(engine, length = 5) {
 
 export function buildHomeStatic(ctx) {
   const { dataset, engine, insights } = ctx;
+  const report = ctx.graphReport || computeGraphReport(dataset, { engine });
   const snap = insights.snapshot;
   const weekLabel = snap.weekLabel;
   const weekStart = snap.weekStart;
@@ -157,7 +162,11 @@ export function buildHomeStatic(ctx) {
 
   const faqs = [
     ['브랜드 말잇기는 어떤 게임인가요?',
-      '앞 브랜드의 마지막 글자로 시작하는 진짜 GenRank 브랜드 1개와 그럴듯한 짝퉁 오타 2개가 삼지선다로 나옵니다. 15초 안에 진짜를 탭하면 끝말잇기가 이어지고, 하트 3개를 모두 잃으면 한 판이 끝납니다.'],
+      '출근길·쉬는 시간 30초, 아는 줄 알았던 브랜드의 진짜 이름을 찾는 삼지선다 끝말잇기입니다. 앞 브랜드의 마지막 글자로 시작하는 진짜 GenRank 브랜드 1개와 그럴듯한 짝퉁 오타 2개가 삼지선다로 나옵니다. 15초 안에 진짜를 탭하면 끝말잇기가 이어지고, 하트 3개를 모두 잃으면 한 판이 끝납니다.'],
+    ['친구 도전장은 어떻게 보내나요?',
+      '결과 화면의 “친구에게 같은 문제 보내기”를 누르면 /?challenge=시드&target=점수&name=닉네임 링크가 복사됩니다. 친구가 링크를 열면 같은 5문제(날짜 시드는 오늘의 5문제와 동일)를 풀고 목표 점수와 비교한 승리·무승부·재도전 결과를 받아 내 점수로 다시 도전장을 보낼 수 있습니다. 서버나 로그인이 필요 없습니다.'],
+    ['이번 주 발견 리포트는 무엇인가요?',
+      `${weekText} 스냅샷의 ${formatNumber(dataset.count)}개 브랜드를 ‘끝 글자 → 첫 글자’ 방향 그래프로 놓고 계산한 데이터 발견입니다. 최장 체인 ${report.longestChain.length}개 브랜드, 블랙홀 글자 TOP 3, 도달 불가 브랜드 ${formatNumber(report.unreachable.count)}개(${report.unreachable.pct}%), 카테고리별 한방 비율, 점수 상위 10% vs 나머지 90% 비교를 숫자와 /b/브랜드·GenRank.com 링크로 보여 줍니다.`],
     ['짝퉁 오타는 어떻게 만드나요?',
       `유명 브랜드 ${formatNumber(CURATED_COUNT)}개의 수제 짝퉁 사전(예: 다이소 → 다잇소, 다없소)과 한글 자모 변형 규칙(된소리·거센소리·모음·받침)으로 만듭니다. 실제 GenRank 브랜드와 겹치는 짝퉁은 나오지 않습니다.`],
     ['한방 보너스가 뭔가요?',
@@ -193,7 +202,7 @@ export function buildHomeStatic(ctx) {
     alternateName: '브랜드 말잇기 — 다이소? 다잇소? 다없소?',
     url: `${SITE_URL}/`,
     inLanguage: 'ko',
-    description: `진짜 브랜드 1개 vs 짝퉁 2개 — GenRank ${formatNumber(dataset.count)}개 브랜드 끝말잇기. 매주 월요일 09:00 KST 자동 갱신 · 데이터 출처: GenRank.com (한국어 인덱스 · ${weekText}).`,
+    description: `출근길 30초 · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기 — GenRank ${formatNumber(dataset.count)}개 브랜드 주간 랭킹으로 노는 삼지선다 끝말잇기. 친구와 같은 5문제 도전장 · 이번 주 발견 리포트 · /b/브랜드 도감. 매주 월요일 09:00 KST 자동 갱신 · 데이터 출처: GenRank.com (한국어 인덱스 · ${weekText}).`,
     publisher: { '@type': 'Organization', name: '브랜드 말잇기' },
     about: { '@type': 'Thing', name: 'GenRank.com', url: GENRANK_URL },
   };
@@ -211,7 +220,8 @@ export function buildHomeStatic(ctx) {
         <a class="info-btn" href="#faq">규칙</a>
       </header>
 
-      <p class="hero-intro"><strong>진짜 브랜드 1개 vs 짝퉁 2개</strong> — GenRank ${formatNumber(dataset.count)}개 브랜드 끝말잇기</p>
+      <p class="hero-intro"><strong>출근길 30초</strong> · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기</p>
+      <p class="hero-sub">아는 줄 알았던 브랜드의 진짜 이름 찾기 · 친구와 같은 5문제 대결</p>
       <nav class="mode-tabs" aria-label="게임 모드">
         <a class="mode-pill is-active" href="/">무한 도전</a>
         <a class="mode-pill" href="/#daily">오늘의 5문제</a>
@@ -232,6 +242,7 @@ export function buildHomeStatic(ctx) {
                 <span class="static-choice"><span class="choice-letter" aria-hidden="true">C</span>${esc(exampleFakes[1])}</span>
               </div>
               <p>짝퉁에 속으면 진짜 브랜드(카테고리·순위·GenRank 링크)가 공개되고, 한방 브랜드로 이으면 +100점! 게임은 위 화면에서 바로 시작됩니다.</p>
+              <p class="static-challenge"><a href="/?challenge=${esc(defaultChallengeSeed(kstDateKey()))}">친구와 같은 5문제로 대결 — 도전장 보내기 →</a></p>
             </div>
           </article>
 
@@ -274,6 +285,14 @@ export function buildHomeStatic(ctx) {
           </section>
         </aside>
       </main>
+
+      <section class="static-section discovery-report" id="discovery-report" aria-labelledby="discovery-title">
+        <h2 id="discovery-title">이번 주 발견 리포트 — ${formatNumber(report.nodes)}개 브랜드를 그래프로 보니</h2>
+        <p class="static-lead">GenRank 한국어 인덱스 스냅샷(${esc(weekText)})의 브랜드 이름만으로 ‘끝 글자 → 첫 글자’ 방향 그래프(${formatNumber(report.nodes)}개 노드 · ${formatNumber(report.edges)}개 엣지)를 만들어 계산한 발견 ${report.discoveries.length}가지입니다.</p>
+        ${discoveryCardsHTML(report)}
+        ${discoverySummaryHTML(report)}
+        <p class="static-source">모든 수치는 <a href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국어 인덱스 · ${esc(weekText)}) 스냅샷에서 계산했습니다. · <a href="/#data">이번 주 데이터 탭에서 더 보기 →</a></p>
+      </section>
 
       <section class="static-section" id="brand-directory" aria-labelledby="directory-title">
         <h2 id="directory-title">브랜드 도감 — GenRank 한국어 인덱스 ${formatNumber(dataset.count)}개</h2>
@@ -381,10 +400,20 @@ export function renderBrandPage(brand, ctx) {
       : `끝 글자 ‘${last}’로 이어지는 진짜 GenRank 브랜드가 ${nextCount}개 있어요.`
   }`;
 
-  const title = `${brand.name} — ${brand.catName} GenRank #${brand.rank}${dead ? ' 한방 브랜드' : ''} · 브랜드 말잇기`;
-  const description = `‘${brand.name}’ ${brand.catName} 카테고리 GenRank #${brand.rank}위 · 주간 점수 ${score}점 · ${weekText}. ${
-    dead ? '끝 글자로 이을 브랜드가 없는 한방 브랜드!' : `‘${last}’로 이어지는 진짜 브랜드 ${nextCount}개.`
-  } 짝퉁 오타 ‘${fakes[0]}’, ‘${fakes[1]}’와 비교해 진짜를 고르고 GenRank.com 실제 순위를 확인하세요.`;
+  const connectionLabel = dead ? '한방 브랜드' : `이어지는 브랜드 ${nextCount}개`;
+  const movementShort =
+    delta.dir === 'new'
+      ? '이번 주 신규 진입'
+      : delta.dir === 'up'
+        ? `지난주 ${formatNumber(brand.prev)}위 → 이번 주 ${formatNumber(brand.rank)}위 (▲${formatNumber(brand.prev - brand.rank)})`
+        : delta.dir === 'down'
+          ? `지난주 ${formatNumber(brand.prev)}위 → 이번 주 ${formatNumber(brand.rank)}위 (▼${formatNumber(brand.rank - brand.prev)})`
+          : `지난주와 같은 ${formatNumber(brand.rank)}위`;
+  const title = `${brand.name} — ${brand.catName} GenRank #${brand.rank} · ${connectionLabel} · 브랜드 말잇기`;
+  const description = `‘${brand.name}’ ${brand.catName} 카테고리 GenRank #${brand.rank}위 · 주간 점수 ${score}점 · ${weekText} · ${movementShort}. ${
+    dead ? `끝 글자 ‘${last}’로 이을 브랜드가 없어 한방 보너스 +100점!` : `끝 글자 ‘${last}’로 이어지는 진짜 브랜드 ${nextCount}개.`
+  } 짝퉁 오타 ‘${fakes[0]}’, ‘${fakes[1]}’와 비교해 진짜를 고르고 GenRank.com에서 실제 순위를 확인하세요.`;
+  const ogAlt = `‘${brand.name}’ GenRank ${brand.catName} #${brand.rank} · ${connectionLabel} · 브랜드 말잇기`;
 
   const pageLd = {
     '@context': 'https://schema.org',
@@ -471,10 +500,12 @@ export function renderBrandPage(brand, ctx) {
     <meta property="og:image" content="${siteUrl}/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="${esc(ogAlt)}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${esc(title)}" />
     <meta name="twitter:description" content="${esc(description)}" />
     <meta name="twitter:image" content="${siteUrl}/og-image.png" />
+    <meta name="twitter:image:alt" content="${esc(ogAlt)}" />
 
     <script type="application/ld+json">${jsonLd(pageLd)}</script>
     <script type="application/ld+json">${jsonLd(crumbLd)}</script>
@@ -589,8 +620,9 @@ export function injectHome(indexHtml, staticHtml, jsonLdBlocks = []) {
 export function generateSite({ dataset, distDir, indexHtmlPath }) {
   const engine = createEngine(dataset.brands);
   const insights = computeWeeklyInsights(dataset);
+  const graphReport = computeGraphReport(dataset, { engine });
   const allNames = new Set(dataset.brands.map((b) => b.name));
-  const ctx = { dataset, engine, insights, allNames, siteUrl: SITE_URL };
+  const ctx = { dataset, engine, insights, graphReport, allNames, siteUrl: SITE_URL };
 
   const indexPath = indexHtmlPath || path.join(distDir, 'index.html');
   const indexHtml = readFileSync(indexPath, 'utf-8');
@@ -619,6 +651,7 @@ export function generateSite({ dataset, distDir, indexHtmlPath }) {
     sitemapUrls: dataset.brands.length + 1,
     homeBytes: Buffer.byteLength(homeHtml),
     brandPageBytes,
+    graphReport,
   };
 }
 

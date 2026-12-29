@@ -30,6 +30,16 @@ import {
   pickDailyBrands,
 } from '../daily.js';
 import { brandHref } from './collection.js';
+import {
+  CHALLENGE_COUNT,
+  buildChallengeUrl,
+  challengeBannerText,
+  challengeBrandNames,
+  challengeOutcome,
+  challengeSessionSeed,
+  defaultChallengeSeed,
+  outcomeLabel,
+} from '../challenge.js';
 
 const BEST_KEY = 'bw:chainBest';
 const ADVANCE_CORRECT_MS = 900;
@@ -38,7 +48,8 @@ const ADVANCE_DEADEND_MS = 1500;
 export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' } = {}) {
   const pid = (name) => `${idPrefix}${name}`;
   let session = null;
-  let currentMode = 'infinite'; // 'infinite' | 'daily' | 'drill'
+  let currentMode = 'infinite'; // 'infinite' | 'daily' | 'drill' | 'challenge'
+  let challengeMeta = null; // { seed, target, name } when currentMode === 'challenge'
   let drillMeta = null; // { kind, title, category, names }
   let dailyDate = null;
   let dailyDoneVisible = false;
@@ -77,6 +88,8 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     stopTimer();
     stopCountdown();
     currentMode = 'infinite';
+    challengeMeta = null;
+    if (typeof app.onChallengeActive === 'function') app.onChallengeActive(false);
     drillMeta = null;
     dailyDate = null;
     dailyDoneVisible = false;
@@ -152,6 +165,49 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     isRecord = false;
     render();
     if (active) startTimer();
+  }
+
+  function startChallenge(meta) {
+    if (!meta || !meta.seed) return;
+    const names = challengeBrandNames(engine, meta.seed, CHALLENGE_COUNT);
+    if (!names.length) {
+      newGame();
+      return;
+    }
+    clearPendingAdvance();
+    stopTimer();
+    stopCountdown();
+    currentMode = 'challenge';
+    challengeMeta = {
+      seed: meta.seed,
+      target: meta.target != null && Number.isFinite(Number(meta.target)) ? Number(meta.target) : null,
+      name: meta.name || null,
+    };
+    drillMeta = null;
+    dailyDate = null;
+    dailyDoneVisible = false;
+    dailyDoneRecord = null;
+    dailyRecordResult = null;
+    session = createSession(engine, {
+      seed: challengeSessionSeed(challengeMeta.seed),
+      dueum: app.dueum,
+      maxHearts: MAX_HEARTS,
+      turnSeconds: TURN_SECONDS,
+      mode: 'challenge',
+      queue: names,
+    });
+    remaining = TURN_SECONDS;
+    best = readBest();
+    isRecord = false;
+    if (typeof app.onChallengeActive === 'function') app.onChallengeActive(true);
+    render();
+    if (active) startTimer();
+  }
+
+  function exitChallenge() {
+    challengeMeta = null;
+    if (typeof app.exitChallenge === 'function') app.exitChallenge();
+    else newGame();
   }
 
   /** Called when the 오늘의 5문제 tab opens. Shows today's completed card if already done. */
@@ -407,6 +463,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     const st = session.state;
     let eyebrow = '삼지선다 · 진짜는 1개';
     if (currentMode === 'daily') eyebrow = `오늘의 5문제 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
+    else if (currentMode === 'challenge') eyebrow = `친구 도전 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
     else if (currentMode === 'drill') eyebrow = `집중 도전 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
     return `
       <div class="chain-prompt">
@@ -527,6 +584,16 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           ${roundLine}
         </div>
         <button type="button" class="primary-btn primary-btn--wide" data-action="advance">${next} <span aria-hidden="true">→</span></button>
+      </div>`;
+  }
+
+  function challengeBannerHTML() {
+    if (currentMode !== 'challenge' || !challengeMeta) return '';
+    return `
+      <div class="challenge-banner" role="status" data-challenge-banner>
+        <span class="challenge-banner__badge">친구 도전</span>
+        <span class="challenge-banner__text">${esc(challengeBannerText(challengeMeta))}</span>
+        <button type="button" class="challenge-banner__exit" data-action="exit-challenge" aria-label="친구 도전을 끝내고 무한 도전으로 돌아가기">무한 도전</button>
       </div>`;
   }
 
@@ -670,12 +737,15 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       </section>`;
   }
 
-  function summaryActionsHTML(missedCount, { daily = false, drill = false } = {}) {
+  function summaryActionsHTML(missedCount, { daily = false, drill = false, dailyKey = null, score = 0 } = {}) {
     const run = deriveRunInsights(session.state.history, engine);
     const weakCat = run.weakCategory?.catName || '';
     const parts = [];
     if (missedCount > 0) {
       parts.push(`<button type="button" class="primary-btn" data-action="retry-missed">틀린 브랜드 다시 도전 <span class="btn-count">${missedCount}</span></button>`);
+    }
+    if (daily) {
+      parts.push(`<button type="button" class="secondary-btn secondary-btn--wide" data-action="share-challenge" data-seed="${esc(defaultChallengeSeed(dailyKey || dailyDate || kstDateKey()))}" data-target="${esc(Math.max(0, Math.floor(Number(score) || 0)))}">친구에게 같은 문제 보내기</button>`);
     }
     parts.push(`<button type="button" class="secondary-btn" data-action="weak-category" data-category="${esc(weakCat)}" aria-label="약한 카테고리 집중 도전${weakCat ? `: ${esc(weakCat)}` : ''}">약한 카테고리 집중 도전</button>`);
     if (daily) {
@@ -684,6 +754,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     } else if (drill) {
       parts.push('<button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>');
     } else {
+      parts.push(`<button type="button" class="secondary-btn secondary-btn--wide" data-action="share-challenge" data-seed="${esc(defaultChallengeSeed(kstDateKey()))}" data-target="${esc(Math.max(0, Math.floor(Number(score) || 0)))}">친구에게 5문제 도전장 보내기</button>`);
       parts.push('<button type="button" class="secondary-btn" data-action="go-daily">오늘의 5문제 도전</button>');
       parts.push('<button type="button" class="secondary-btn" data-action="restart">다시 도전</button>');
     }
@@ -693,6 +764,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
   function summaryHTML() {
     if (currentMode === 'daily') return dailySummaryHTML();
     if (currentMode === 'drill') return drillSummaryHTML();
+    if (currentMode === 'challenge') return challengeSummaryHTML();
 
     const st = session.state;
     const acc = session.accuracy();
@@ -730,7 +802,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           <code class="share-box__text" id="chain-share-text">${esc(shareText)}</code>
           <button type="button" class="primary-btn" data-action="copy-share">공유 문구 복사</button>
         </div>
-        ${summaryActionsHTML(missedNames.length)}
+        ${summaryActionsHTML(missedNames.length, { score: st.score })}
       </div>`;
   }
 
@@ -772,7 +844,65 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           <code class="share-box__text" id="daily-share-text">${esc(shareText)}</code>
           <button type="button" class="primary-btn" data-action="copy-share">결과 공유 문구 복사</button>
         </div>
-        ${summaryActionsHTML(missedNames.length, { daily: true })}
+        ${summaryActionsHTML(missedNames.length, { daily: true, dailyKey: dailyDate, score: st.score })}
+      </div>`;
+  }
+
+  function challengeSummaryHTML() {
+    const st = session.state;
+    const meta = challengeMeta || { seed: '', target: null, name: null };
+    const outcome = challengeOutcome(st.score, meta.target);
+    const label = outcomeLabel(outcome);
+    const pattern = dailyEmojiPattern(st.history);
+    const run = deriveRunInsights(st.history, engine);
+    const shareUrl = buildChallengeUrl({ seed: meta.seed, target: st.score, name: meta.name || null });
+    const diff = meta.target != null ? st.score - meta.target : null;
+    let title;
+    let desc;
+    if (outcome === 'win') {
+      title = `승리! 목표 ${formatNumber(meta.target)}점 돌파 · ${formatNumber(st.score)}점`;
+      desc = `같은 ${st.turns || CHALLENGE_COUNT}문제에서 목표 ${formatNumber(meta.target)}점을 ${formatNumber(diff)}점 앞섰어요. 친구에게 내 점수로 도전장을 보내 보세요.`;
+    } else if (outcome === 'draw') {
+      title = `무승부 · 목표와 똑같은 ${formatNumber(meta.target)}점`;
+      desc = `같은 문제에서 정확히 ${formatNumber(meta.target)}점을 냈어요. 친구에게 내 점수로 도전장을 보내 보세요.`;
+    } else if (outcome === 'lose') {
+      title = `재도전 — 목표 ${formatNumber(meta.target)}점까지 ${formatNumber(Math.abs(diff))}점 남았어요`;
+      desc = `${formatNumber(st.score)}점을 기록했어요. 같은 문제로 다시 도전하거나 친구에게 내 점수로 도전장을 보내 보세요.`;
+    } else {
+      title = `친구 도전 완료 · ${st.correct}/${st.turns} 정답 · ${formatNumber(st.score)}점`;
+      desc = `같은 ${st.turns}문제를 모두 풀었어요. 친구에게 내 점수로 도전장을 보내 보세요.`;
+    }
+    const diffLabel = diff == null ? '정답률' : diff >= 0 ? '앞선 점수' : '부족한 점수';
+    const diffValue = diff == null ? `${session.accuracy()}%` : `${diff >= 0 ? '+' : '−'}${formatNumber(Math.abs(diff))}`;
+    return `
+      <div class="summary summary--done summary--challenge" data-challenge-outcome="${esc(outcome)}">
+        <div class="summary__top">
+          <span class="result-badge result-badge--ok">친구 도전 완료</span>
+          <span class="record-badge">도전장 ${esc(meta.seed)}</span>
+        </div>
+        <span class="challenge-outcome challenge-outcome--${esc(outcome)}">${esc(label)}</span>
+        <h2 class="summary__title">${esc(title)}</h2>
+        <p class="summary__desc">${esc(desc)}</p>
+        ${dailyPatternHTML(pattern)}
+        <div class="summary-stats summary-stats--4">
+          <div><span>내 점수</span><strong>${formatNumber(st.score)}</strong></div>
+          <div><span>목표</span><strong>${meta.target != null ? formatNumber(meta.target) : '–'}</strong></div>
+          <div><span>정답</span><strong>${st.correct}<small>/${st.turns}</small></strong></div>
+          <div><span>${esc(diffLabel)}</span><strong>${esc(diffValue)}</strong></div>
+        </div>
+        <div class="share-box">
+          <code class="share-box__text" id="challenge-share-url">${esc(shareUrl)}</code>
+          <button type="button" class="primary-btn" data-action="share-challenge" data-seed="${esc(meta.seed)}" data-target="${esc(st.score)}" data-name="${esc(meta.name || '')}">친구에게 내 점수로 도전장 보내기</button>
+        </div>
+        <div class="review">
+          <p class="eyebrow">친구 도전 되돌아보기</p>
+          <ol class="review-list">${reviewRowsHTML(st.history)}</ol>
+        </div>
+        ${runInsightsHTML(run)}
+        <div class="summary-actions summary-actions--grid">
+          <button type="button" class="secondary-btn secondary-btn--wide" data-action="restart-challenge">같은 문제로 다시 도전</button>
+          <button type="button" class="secondary-btn secondary-btn--wide" data-action="exit-challenge">무한 도전으로 돌아가기</button>
+        </div>
       </div>`;
   }
 
@@ -833,6 +963,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           </div>
           <div class="summary-actions summary-actions--grid">
             <button type="button" class="primary-btn" data-action="restart-daily">한 번 더 풀기</button>
+            <button type="button" class="secondary-btn secondary-btn--wide" data-action="share-challenge" data-seed="${esc(defaultChallengeSeed(dailyDate || kstDateKey()))}" data-target="${esc(Math.max(0, Math.floor(Number(lr.score) || 0)))}">친구에게 같은 문제 보내기</button>
             <button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>
           </div>
         </div>
@@ -849,7 +980,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     } else {
       const qn = Math.min(st.queueTotal, st.turns + (st.phase === 'choosing' ? 1 : 0));
       first = `<div class="stat">
-            <span class="stat__label">${currentMode === 'daily' ? '문항' : '진행'}</span>
+            <span class="stat__label">${currentMode === 'drill' ? '진행' : '문항'}</span>
             <strong class="stat__value" id="${pid('game-progress')}">${qn}<small>/${st.queueTotal}</small></strong>
           </div>`;
     }
@@ -872,6 +1003,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       : '';
     const html = `
       <div class="game-card chain-card">
+        ${challengeBannerHTML()}
         ${hudHTML(st)}
         ${strip}
         ${over ? summaryHTML() : playAreaHTML()}
@@ -894,6 +1026,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
   function restartCurrent() {
     if (currentMode === 'daily') startDaily(dailyDate || kstDateKey());
     else if (currentMode === 'drill') startDrill(drillMeta?.names || [], drillMeta || {});
+    else if (currentMode === 'challenge') startChallenge(challengeMeta || {});
     else newGame();
   }
 
@@ -947,6 +1080,36 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
         copyToClipboard(text).then((ok) => {
           toast(ok ? '공유 문구를 복사했어요.' : '복사하지 못했어요. 문구를 길게 눌러 복사해 주세요.');
         });
+        return;
+      }
+      if (action === 'share-challenge') {
+        const seed = actionEl.getAttribute('data-seed') || defaultChallengeSeed(kstDateKey());
+        const tRaw = actionEl.getAttribute('data-target');
+        const target = tRaw != null && tRaw !== '' && Number.isFinite(Number(tRaw)) ? Number(tRaw) : null;
+        const name = actionEl.getAttribute('data-name') || null;
+        let url = null;
+        try {
+          url = buildChallengeUrl({ seed, target, name });
+        } catch {
+          url = null;
+        }
+        if (!url) {
+          toast('도전장 링크를 만들지 못했어요.');
+          return;
+        }
+        copyToClipboard(url).then((ok) => {
+          if (ok) toast(`도전장 링크를 복사했어요 — ${target != null ? `목표 ${formatNumber(target)}점, ` : ''}같은 5문제로 친구와 승부!`, 2600);
+          else toast(`링크를 복사하지 못했어요: ${url}`, 5000);
+        });
+        return;
+      }
+      if (action === 'restart-challenge') {
+        if (challengeMeta) startChallenge(challengeMeta);
+        return;
+      }
+      if (action === 'exit-challenge') {
+        exitChallenge();
+        return;
       }
     }
   }
@@ -991,10 +1154,13 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     setActive,
     newGame,
     startDaily,
+    startChallenge,
+    exitChallenge,
     startDrill,
     openDaily,
     restartCurrent,
     getState: () => session?.state || null,
     getMode: () => currentMode,
+    getChallenge: () => challengeMeta,
   };
 }

@@ -275,7 +275,7 @@ export function createSession(engine, {
 } = {}) {
   const rng = createRng(seed);
   let dueumOn = Boolean(dueum);
-  const queueMode = mode === 'daily' || mode === 'drill';
+  const queueMode = mode === 'daily' || mode === 'drill' || mode === 'challenge';
 
   const state = {
     mode,

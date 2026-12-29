@@ -1,7 +1,8 @@
 # 브랜드 말잇기 — 다이소? 다잇소? 다없소?
 
-> **진짜 브랜드 1개 vs 짝퉁 2개 — GenRank 1,320개 브랜드 끝말잇기**
-> GenRank.com 주간 한국어 브랜드 랭킹 스냅샷으로 노는 **삼지선다 끝말잇기**입니다.
+> **출근길 30초 · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기**
+> **아는 줄 알았던 브랜드의 진짜 이름 찾기 · 친구와 같은 5문제 대결**
+> GenRank.com 주간 한국어 브랜드 랭킹 스냅샷(1,320개)으로 노는 **삼지선다 끝말잇기**입니다.
 > 앞 브랜드의 끝 글자로 시작하는 **진짜 GenRank 브랜드 1개**와 그럴듯한 **짝퉁 오타 2개**가 나오면, **15초** 안에 진짜를 탭하는 게임입니다.
 
 **라이브:** <https://brand-wordchain.vercel.app> · **저장소:** <https://github.com/huisoo/brand-wordchain>
@@ -13,15 +14,19 @@
 | **자동 갱신** | GitHub Actions `.github/workflows/update-snapshot.yml` — 매주 월요일 09:00 KST (`cron: '0 0 * * 1'`) |
 | **모든 브랜드 링크** | 각 브랜드의 실제 GenRank 페이지(`https://www.genrank.com/ko-kr/e/{slug}`)로 연결 |
 
-| 홈 390px (v2) | 게임 종료 요약 — 이번 판 데이터 + 다음 행동 |
+| v3 홈 390px (첫 화면) | v3 이번 주 발견 리포트 |
 | --- | --- |
-| ![홈 화면 모바일](verification/v2-mobile-home.png) | ![요약 화면 모바일](verification/v2-mobile-summary.png) |
+| ![v3 홈](verification/v3-mobile-home.png) | ![v3 발견 리포트](verification/v3-mobile-report.png) |
+
+| v3 친구 도전장 (`?challenge=20261230&target=118&name=휘수`) | v3 도전 결과 — 승리 · 공유 링크 |
+| --- | --- |
+| ![v3 친구 도전장](verification/v3-mobile-challenge.png) | ![v3 도전 결과](verification/v3-mobile-summary.png) |
 
 | 오늘의 5문제 결과 | 내 브랜드 도감 |
 | --- | --- |
 | ![오늘의 5문제](verification/v2-mobile-daily.png) | ![내 브랜드 도감](verification/v2-mobile-collection.png) |
 
-| 이번 주 데이터 인사이트 | 브랜드 도감 페이지 `/b/다이소` |
+| 이번 주 데이터 (인사이트) | 브랜드 도감 페이지 `/b/다이소` |
 | --- | --- |
 | ![이번 주 데이터](verification/v2-mobile-insights.png) | ![브랜드 페이지](verification/v2-brand-page.png) |
 
@@ -33,10 +38,30 @@
 
 | 모드 | 설명 |
 | --- | --- |
-| **무한 도전** | 삼지선다 끝말잇기. 하트 3개·15초, 한방 보너스 +100점. |
-| **오늘의 5문제** | KST 날짜로 정해지는 데일리 5문제 스프린트. **연속 도전 일수(streak)**, 다음 문제까지 **HH:MM:SS 카운트다운**, **🟩🟥 이모지 그리드** 공유. 같은 날짜에는 누구나 같은 문제를 풉니다. |
+| **무한 도전** | 삼지선다 끝말잇기. 하트 3개·15초, 한방 보너스 +100점. 결과 화면에서 `친구에게 5문제 도전장 보내기`로 오늘의 5문제 대결 링크를 복사할 수 있어요. |
+| **오늘의 5문제** | KST 날짜로 정해지는 데일리 5문제 스프린트. **연속 도전 일수(streak)**, 다음 문제까지 **HH:MM:SS 카운트다운**, **🟩🟥 이모지 그리드** 공유. 결과 화면의 `친구에게 같은 문제 보내기`는 **오늘과 똑같은 5문제** 도전장 링크를 복사합니다. |
+| **친구 도전장** (`?challenge=…`) | 링크를 열면 바로 **도전장 배너**(`도전장 · 목표 118점 — 같은 5문제로 승부!`)와 함께 같은 시드의 5문제를 풉니다. 완료 시 **승리 / 무승부 / 재도전** 비교와 **내 점수로 다시 도전장 보내기** 링크가 나와요. 서버·로그인 없이 URL만으로 동작합니다. |
 | **내 도감** | 플레이하며 만난 진짜 브랜드를 이 기기(localStorage)에 **마스터 / 속음 / 한방**으로 기록. `N / 1,320` 진행률·카테고리별 진행 바·검색·필터. 카드 → `/b/{slug}` 도감 페이지 + GenRank.com. |
-| **이번 주 데이터** | 스냅샷에서 직접 계산한 **순위 상승 TOP 5**, **허브 글자 TOP 5**(가장 많이 끝나는/시작하는 글자), **카테고리 분포 TOP 8**, **1,320개 브랜드 검색**. 모든 항목에 GenRank.com 링크와 측정 주간 표기. |
+| **이번 주 데이터** | 맨 위 **「이번 주 발견 리포트」**(그래프 발견 5가지) → 순위 상승 TOP 5, 허브 글자 TOP 5, 카테고리 분포 TOP 8, 1,320개 브랜드 검색. 모든 항목에 GenRank.com 링크와 측정 주간 표기. |
+
+### 친구 도전장 — 같은 시드, 같은 5문제 대결 (v3)
+
+```
+https://brand-wordchain.vercel.app/?challenge=20261230&target=118&name=휘수
+                                  └ 시드          └ 이겨야 할 점수  └ 선택 닉네임
+```
+
+- **시드**: `[A-Za-z0-9_-]{1,24}`. 날짜 시드 `YYYYMMDD`(예: `20261230`)는 **그날의 오늘의 5문제와 완전히 같은 5문제·같은 A/B/C 선택지 순서**를 재생합니다(`daily:2026-12-30` 시드 공유). 다른 시드는 `challenge:<seed>` 시드로 결정적 5문제를 만듭니다.
+- **URL만으로 동작**: 로그인·서버·DB 없음. 점수 비교는 모두 클라이언트에서 계산합니다.
+- **도전장 배너**: `?challenge=…`로 열면 첫 화면에 `[친구 도전] 휘수의 도전장 · 목표 118점 — 같은 5문제로 승부!` 배너가 바로 보이고, 탭 라벨이 `친구 도전`으로 바뀝니다. 배너의 `무한 도전` 버튼으로 언제든 일반 게임으로 나올 수 있어요.
+- **결과 비교**: 5문제를 모두 푼 뒤 점수와 목표를 비교해
+  - 점수 > 목표 → **승리** (`승리! 목표 118점 돌파 · 156점`)
+  - 점수 = 목표 → **무승부** (`무승부 · 목표와 똑같은 118점`)
+  - 점수 < 목표 → **재도전** (`재도전 — 목표 118점까지 N점 남았어요`) + `같은 문제로 다시 도전`
+  - 목표 없음 → **도전 완료**
+- **복수전 / 다시 보내기**: 결과 화면의 링크(`?challenge=<같은 시드>&target=<내 점수>&name=<닉네임>`)가 내 점수를 새 목표로 담아 돌아가고, `친구에게 내 점수로 도전장 보내기` 버튼이 클립보드에 복사합니다.
+- **하트·streak 무간섭**: 도전장은 5문항을 모두 풀고(하트 소모 없음), 오늘의 5문제 streak 기록(`bw:daily`)을 건드리지 않습니다.
+- 잘못된 시드(공백·한글 등)는 무시하고 일반 무한 도전으로 폴백합니다. 구현: `src/challenge.js`.
 
 ### 무한 도전 규칙 — 삼지선다 끝말잇기
 
@@ -51,22 +76,18 @@
 - **정답 처리**: 진짜를 탭하면 **에메랄드**로 빛나고 점수·콤보가 오른 뒤 약 0.9초 뒤 다음 글자로 넘어갑니다.
 - **오답·시간 초과**: 고른 짝퉁은 **레드 워시**(`#FFEBEE`), 진짜 선택지(**그린 워시** `#E7F8F1`)와 `진짜는 ‘다이소’!` 카드(카테고리·순위·GenRank 링크)가 공개됩니다. `계속하기`를 누르면 진짜 브랜드의 끝 글자로 이어서 계속합니다.
 - **두음법칙 토글**(기본 켜짐): `리→이 · 로→노 · 녀→여 · 랴→야` 처럼 바꿔 이어도 인정합니다.
-- **유명 브랜드 우선**: 진짜 브랜드는 GenRank 주간 점수가 높고 이름이 짧은(2~5음절) 유명 브랜드가 먼저 나오도록 가중치를 둡니다. 1,320개 전체 데이터는 연결성과 한방 판정에 그대로 씁니다.
+- **유명 브랜드 우선**: 진짜 브랜드는 GenRank 주간 점수가 높고 이름이 짧은(2~5음절) 유명 브랜드가 먼저 나오도록 가중치를 둡니다. 1,320개 전체 데이터는 연결성과 한방 판정, 발견 리포트에 그대로 씁니다.
 
-### 결과 화면 — 이어 할 행동 장치 (v2)
+### 결과 화면 — 이어 할 행동 장치
 
-한 판이 끝나면(`하트 소진`, `오늘의 5문제 완료`, `집중 도전 완료`):
+한 판이 끝나면(`하트 소진`, `오늘의 5문제 완료`, `친구 도전 완료`, `집중 도전 완료`):
 
-1. **이번 판에서 발견한 GenRank 데이터** 카드 — 이번 판에 실제로 나온 브랜드로 계산한 사실 5가지. 모두 `/b/{slug}` 내부 링크 + GenRank.com 링크 + 측정 주간 표기.
-   - **이번 판 최고 상승**: 만난 브랜드 중 지난주 대비 카테고리 순위가 가장 많이 오른 곳 (`지난주 25위 → 이번 주 19위 ▲6`). 상승이 없으면 하락/변동으로 대체.
-   - **한방 브랜드**: 이번 판에서 만난 한방 브랜드 개수와 이름.
-   - **최다 카테고리**: 이번 판에서 가장 많이 나온 카테고리와 비율.
-   - **이어 치기 후보**: 이번 판 브랜드 뒤 평균 다음 후보 수 + 가장 좁은 연결.
-   - **평균 주간 점수**: 이번 판에서 만난 진짜 브랜드의 평균 점수.
+1. **이번 판에서 발견한 GenRank 데이터** 카드 — 이번 판에 실제로 나온 브랜드로 계산한 사실 5가지(최고 상승, 한방 브랜드, 최다 카테고리, 이어 치기 후보, 평균 주간 점수). 모두 `/b/{slug}` 내부 링크 + GenRank.com 링크 + 측정 주간 표기.
 2. **틀린 브랜드 다시 도전** — 방금 틀린 브랜드만 모아 바로 재도전 (드릴 세션).
-3. **약한 카테고리 집중 도전** — 이번 판에서 가장 많이 틀린 카테고리(없으면 최다 카테고리)의 브랜드로 5문제 드릴.
-4. **오늘의 5문제 도전 / 다시 도전** — 데일리·새 판으로 바로 이어 가기.
-5. **공유 문구 복사** — 예: `브랜드 말잇기 12연속! · 480점 · 다잇소에 속았어요 · 출처: GenRank.com`, 데일리는 `🟩🟥🟩🟩🟥 3/5 · 420점 · 연속 3일`.
+3. **약한 카테고리 집중 도전** — 이번 판에서 가장 많이 틀린 카테고리(없으면 최다 카테고리) 브랜드로 5문제 드릴.
+4. **친구에게 같은 문제 보내기 / 5문제 도전장 보내기** — `?challenge=<시드>&target=<점수>` 링크 복사.
+5. **오늘의 5문제 도전 / 다시 도전** — 데일리·새 판으로 바로 이어 가기.
+6. **공유 문구 복사** — 예: `브랜드 말잇기 12연속! · 480점 · 다잇소에 속았어요 · 출처: GenRank.com`, 데일리는 `🟩🟥🟩🟩🟥 3/5 · 420점 · 연속 3일`.
 
 ### 짝퉁 오타는 어떻게 만드나 (`src/fakes.js`)
 
@@ -76,19 +97,91 @@
    - `이케아 → 이캐아, 이케야` · `유니클로 → 유니클러, 윤니클로` · `네이버 → 네이바, 내이버` · `토스 → 토쓰, 도스` …
 2. **한글 자모 변형기** — 나머지 브랜드는 결정적(시드 = 브랜드 이름) 한글 변형 규칙으로 짝퉁을 만듭니다(초성 된소리·거센소리, 중성 모음, 종성 받침, 첫 음절은 유지).
    - 항상 순수 한글 2~8음절, 실제 브랜드와 다름, 짝퉁끼리 중복 없음, **데이터에 있는 실제 GenRank 브랜드와 겹치지 않음**을 전 1,320개 브랜드 대상 테스트로 보장합니다.
+   - 짝퉁 오타가 실제 브랜드를 이길 수 없도록, 선택지 구성은 "진짜 1 + 짝퉁 2"를 테스트로 고정합니다(예: 제일기획처럼 짝퉁 변형이 실제 브랜드 다른 이름과 겹치지 않게 생성).
 
 ---
 
-## 검색 노출 · SSG 구조 (v2)
+## 이번 주 발견 리포트 — 그래프에서 캐낸 데이터 발견 (v3)
+
+**1,320개 브랜드를 ‘끝 글자 → 첫 글자’ 방향 그래프로 놓으면** (노드 = 브랜드, `A → B` iff 두음법칙 기준 `B의 첫 글자 == A의 끝 글자`, 자기 자신 제외) 끝말잇기 게임만으로는 보이지 않던 사실이 드러납니다. 모든 숫자는 `src/graph-report.js`가 `public/data/brands.json`에서 **하드코딩 없이 결정적으로** 계산하며(브라우저 `이번 주 데이터` 탭 · 정적 프리렌더 홈 · 이 README 모두 같은 계산 결과), 스냅샷이 갱신되면 자동으로 다시 계산됩니다.
+
+> **그래프 요약 (2026-12-27 / 2026-53주)**: 노드 **1,320** · 방향 엣지 **11,756** · 평균 다음 후보 **8.91개** · 최대 다음 후보 41개(이케아·잡코리아·지오지아 등 20개) · 한방 브랜드 **292개(22.1%)** · 서로 오갈 수 있는 최대 순환 컴포넌트(SCC) **675개(51.1%)** · 2-사이클 **58쌍**(예: 노스페이스 ↔ 스시로, 스포애니 ↔ 이투스) · 전체 SCC 645개.
+
+### 발견 1 — ‘이케아’에서 ‘아파트멘터리’까지, **124개 브랜드를 연달아 이을 수 있다**
+
+- `이케아 → 아누아 → 아사히슈퍼드라이 → 이니스프리 → 이브자리 → 리케이 → 리바이스 → 스파코리아 → 아이헤이트먼데이 → 이투스 → 스포애니 → 리본필라테스 → 스팀보이 → 이셀러스 → 스파크플러스 → 스타벅스 → 스마트해법 → 법무법인신세계로 → 로디아 → 아트아뜰리에 → 에펨코리아 → 아디다스 → 스시로 → 노스페이스 → … → 다이소 → 소림마라 → 나무경영아카데미 → … → 피그마 → 마이클 → 클립스튜디오 → 오뚜기 → 기아모닝 → … → 소화가잘되는우유 → 유모바일 → 일월 → 월드크리닝 → 링크드인 → 인터파크 → 크몽 → 몽몽이엠파크 → 크린토피아 → 아파트멘터리` — **124개**
+- 인접한 두 브랜드는 **모두 실제 이어 치기 규칙(두음법칙 포함)을 만족**하며, 같은 브랜드가 두 번 나오지 않는 단순 경로입니다(단위 테스트 · Playwright가 전 연결을 하나씩 검증).
+- 계산 방식: 다음 후보 수가 많은 허브 상위 12개에서 출발하는 **결정적 상한 DFS**(분기 8 · 깊이 150 · 1,000,000스텝, 시간이 아닌 스텝 예산) — 상한 탐색에서 찾은 최장 단순 경로이며 전역 최댓값의 증명은 아닙니다. `graph.longestChain.steps = 1,000,000`, 전 연결 검증 통과.
+
+<details>
+<summary>전체 124개 브랜드 체인 펼치기</summary>
+
+이케아 → 아누아 → 아사히슈퍼드라이 → 이니스프리 → 이브자리 → 리케이 → 리바이스 → 스파코리아 → 아이헤이트먼데이 → 이투스 → 스포애니 → 리본필라테스 → 스팀보이 → 이셀러스 → 스파크플러스 → 스타벅스 → 스마트해법 → 법무법인신세계로 → 로디아 → 아트아뜰리에 → 에펨코리아 → 아디다스 → 스시로 → 노스페이스 → 스카이피플 → 플로우 → 우노 → 로얄캐닌 → 인비절라인 → 인천국제공항공사 → 사람인 → 인천엠파크 → 크레시 → 시마노 → 노비타 → 타다 → 다이렉트결혼준비 → 비플레인 → 린트 → 트렌비 → 비비고 → 고위드 → 드롱기데디카 → 카스프레시 → 시프티 → 티오더 → 더마비 → 비앤빛안과의원 → 원진성형외과 → 과외바다 → 다이소 → 소림마라 → 나무경영아카데미 → 미술로생각하기 → 기아쏘렌토 → 토앤토 → 토리헤어 → 어카운트인포 → 포토이즘스튜디오 → 오덴세 → 세스코 → 코카콜라 → 라인 → 인사돌 → 돌아우터웨어 → 어린음악대 → 대성에너지 → 지붕명가 → 가디나 → 라코스테 → 테라로사 → 사우디아항공 → 공단기 → 기아카니발 → 발뮤다 → 다이와 → 와코루 → 루미큐브 → 브루 → 루솔 → 솔리티 → 티쏘 → 쏘카 → 카즈미 → 미플 → 플롯 → 롯데리조트속초 → 초정탄산수 → 수향미 → 미프 → 프렌즈아카데미 → 미래탐구 → 구글지도 → 도그아모르 → 르하임스터디카페 → 페넬로페 → 페라가모 → 모모스커피 → 피그마 → 마이클 → 클립스튜디오 → 오뚜기 → 기아모닝 → 링글 → 글램팜 → 팜투어 → 어센틱바버샵 → 샵링커 → 커피한잔 → 잔디 → 디시인사이드 → 드네일 → 일본항공 → 공간제작소 → 소화가잘되는우유 → 유모바일 → 일월 → 월드크리닝 → 링크드인 → 인터파크 → 크몽 → 몽몽이엠파크 → 크린토피아 → 아파트멘터리
+
+</details>
+
+### 발견 2 — ‘스’로 끝나는 브랜드는 122개, 이어 줄 브랜드는 25개 — 최대 **블랙홀 글자**
+
+| 끝 글자 | 끝나는 브랜드 | 이어 줄 수 있는 브랜드(두음법칙 포함) | 차이 | 배율 |
+| --- | ---: | ---: | ---: | ---: |
+| **스** | 122 | 25 | +97 | **4.9배** |
+| **원** | 45 | 1 (원진성형외과) | +44 | 45.0배 |
+| **트** | 44 | 3 (트위터·트렌비·트래블월렛) | +41 | 14.7배 |
+| 크 | 28 | 6 | +22 | 4.7배 |
+| 어 | 26 | 4 | +22 | 6.5배 |
+
+- **100% 한방이 되는 끝 글자**가 **152개** 있고, 그런 글자로 끝나는 브랜드가 **291개(22.0%)**입니다. 상위 4개: `즈` 16개 · `츠` 12개 · `터` 12개 · `권` 9개 — **‘즈·츠·터·권’으로 끝나는 49개 브랜드는 이어 줄 브랜드가 아예 없어 고르면 무조건 한방(+100점)**입니다.
+- 예: ‘스’로 끝나는 대표 브랜드 노스페이스·닥스·플렉스·파크플러스·토스, ‘원’으로 끝나는 서울아산병원·서울대학교병원·삼성서울병원 같은 병원 이름들.
+
+### 발견 3 — 브랜드 **327개(24.8%)**는 다른 브랜드 뒤에 이을 수 없다 — GenRank 1위 ‘숨고’ 포함
+
+- 다른 어떤 브랜드의 끝 글자로도 시작할 수 없는(그래프 in-degree 0) 브랜드가 **327개(24.8%)**. 시작 글자 342개 중 **143개**는 어떤 브랜드의 끝 글자와도 겹치지 않습니다.
+- 대표: **숨고**(GenRank 종합 #1 · 주간 점수 2676.41 · 시작 글자 ‘숨’으로 끝나는 브랜드 0개), 서울아산병원, 서울대학교병원. 이 브랜드들은 시작 브랜드·오늘의 5문제·친구 도전에서만 만날 수 있습니다.
+- 참고: 한방(끝 글자로 시작하는 다른 브랜드가 없는) 브랜드는 **292개(22.1%)** — 도달 불가 327개와는 다른 집합입니다.
+
+### 발견 4 — 한방 비율 1위 ‘건강 및 웰빙 제품’ 42.5% vs 0% ‘생산성 및 비즈니스’
+
+브랜드가 **10개 이상**인 24개 카테고리(전체 244개 중) 비교:
+
+| 카테고리 | 한방 비율 | 브랜드 수 |
+| --- | ---: | ---: |
+| **건강 및 웰빙 제품** | **42.5%** | 17 / 40 |
+| 반려동물 서비스 | 37.9% | 11 / 29 |
+| 금융 서비스 | 35.8% | 19 / 53 |
+| 소셜 및 커뮤니케이션 | 33.3% | 12 / 36 |
+| 교육 및 학습 앱 | 31.6% | 6 / 19 |
+| … | | |
+| **생산성 및 비즈니스** | **0%** | 0 / 23 (평균 다음 후보 14.3개) |
+
+- ‘건강 및 웰빙 제품’의 대표 한방: 상쾌환, 정관장, 고려은단. ‘금융 서비스’는 53개 중 19개가 한방으로 베이비 및 키즈(19/61)·패션 및 의류(19/67)와 함께 한방 개수 공동 1위입니다 — ‘권’으로 끝나는 9개 중 7개가 미래에셋증권·삼성증권·토스증권 같은 증권사(‘권’은 100% 한방 글자).
+
+### 발견 5 — 유명 브랜드도 이어 치기 쉬운 건 아니다: **상위 10% 평균 다음 후보 9.33개 vs 나머지 8.86개**
+
+| 구분 | 브랜드 수 | 평균 다음 후보 | 한방 비율 | 도달 불가 비율 | 평균 in-degree |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 주간 점수 상위 10% (237.24점 이상) | 132 | **9.33개** | **20.5%** | **30.3%** | 8.97 |
+| 나머지 90% | 1,188 | 8.86개 | 22.3% | 24.2% | 8.90 |
+
+- “유명한 브랜드일수록 끝말잇기가 잘 이어진다”는 직관과 달리, 다음 후보 수와 한방 비율 차이는 작고 **도달 불가 비율은 오히려 상위 10%가 더 높습니다**(30.3% vs 24.2% — 숨고, 서울아산병원, 서울대학교병원 등).
+
+### 발견 리포트를 어디서 보나
+
+- **앱**: `이번 주 데이터` 탭 **맨 위** 「이번 주 발견 리포트」 카드 5장 — 각 발견마다 근거 수치 4개 + `/b/{브랜드}` 링크 + GenRank.com 링크, 최장 체인은 전체 124개 펼치기 지원.
+- **정적 홈** (`dist/index.html` 원문): `#discovery-report` 섹션에 같은 발견 5가지를 서버 응답 HTML로 삽입(JS 없이도 보임, FAQ에도 친구 도전장·발견 리포트 설명 추가).
+- **브랜드 페이지** (`/b/{slug}`): `짝퉁…` 퀴즈·이어지는 다음 브랜드와 함께 발견 리포트의 브랜드 링크가 같은 `/b/` 페이지로 이어집니다.
+
+---
+
+## 검색 노출 · SSG 구조
 
 빌드는 `vite build && node scripts/prerender.mjs` 두 단계입니다. `scripts/prerender.mjs`가 빌드 산출물을 읽어 **정적 HTML**을 생성합니다.
 
 1. **`dist/index.html` (홈, 서버 응답 원문에 콘텐츠 포함)**
-   - 실제 `<h1>브랜드 말잇기</h1>`, 첫 화면 한 줄 소개(`진짜 브랜드 1개 vs 짝퉁 2개 — GenRank 1,320개 브랜드 끝말잇기`), 삼지선다 예시 턴, **이번 주 대표 체인**(실제 이어지는 브랜드 5개: 유니클로 → 노스페이스 → 스포애니 → 이케아 → 아임웹, 각 `/b/{slug}` + GenRank.com 링크), 스냅샷 통계, 순위 상승 TOP 5, 허브 글자, **브랜드 도감 디렉터리(전체 1,320개 `<a href="/b/{slug}">`)**, 카테고리 링크, 이번 주 데이터 인사이트, **FAQ**, 출처·측정 주간 푸터(`데이터 출처: GenRank.com (한국어 인덱스 · 2026-12-27 / 2026-53주)`).
+   - 실제 `<h1>브랜드 말잇기</h1>`, 첫 화면 한 줄 소개(`출근길 30초 · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기`) + 서브 카피(`아는 줄 알았던 브랜드의 진짜 이름 찾기 · 친구와 같은 5문제 대결`), 삼지선다 예시 턴 + 친구 도전장 링크, **이번 주 대표 체인**(실제 이어지는 브랜드 5개), **「이번 주 발견 리포트」 5가지 발견**, **브랜드 도감 디렉터리(전체 1,320개 `<a href="/b/{slug}">`)**, 카테고리 링크, 이번 주 데이터 인사이트, **FAQ**(게임 규칙·친구 도전장·발견 리포트·갱신 주기 등 8문항), 출처·측정 주간 푸터(`데이터 출처: GenRank.com (한국어 인덱스 · 2026-12-27 / 2026-53주)`).
    - JSON-LD `WebSite` + `FAQPage`. JS가 부팅하면 같은 `#app`에 게임 UI를 렌더링합니다(JS 없이도 콘텐츠가 보이는 no-JS 검증 포함).
 2. **브랜드별 정적 SEO 페이지 `dist/b/{slug}/index.html` — 전 1,320개**
    - 브랜드명(`<h1>`), 카테고리, GenRank 순위, 지난주 대비 변동(`▲`/`▼`/`NEW`), 주간 점수, **한방(막힘) 여부**, 이어지는 다음 진짜 브랜드(내부 `/b/{slug}` 링크 + GenRank 링크), **짝퉁 오타 퀴즈 미리보기**(실제 짝퉁 2개), 같은 카테고리 브랜드, 직접 링크 `GenRank.com에서 ‘{브랜드}’ 실제 순위 보기`.
-   - 페이지별 `title`/`description`/OG/Twitter, `canonical`, JSON-LD `WebPage` + `BreadcrumbList`, 측정 주간 표기.
+   - **메타/OG 마무리(v3)**: 브랜드마다 다른 `title`(`{브랜드} — {카테고리} GenRank #{순위} · {한방 브랜드 | 이어지는 브랜드 N개} · 브랜드 말잇기`), 카테고리·순위·주간 점수·측정 주간·지난주 대비 이동·연결 수·짝퉁 오타를 담은 `description`, `og:title`·`og:description`·`og:image`(1200×630) + **`og:image:alt`·`twitter:image:alt`**(브랜드별 맞춤), `canonical`, JSON-LD `WebPage` + `BreadcrumbList`, 측정 주간 표기.
 3. **`dist/sitemap.xml`** (1,321 URL = 홈 + 브랜드 1,320) · **`dist/robots.txt`** (`Sitemap: …/sitemap.xml`)
 4. **`vercel.json`** — `cleanUrls: true`, `trailingSlash: false` → `/b/{slug}`가 리다이렉트 없이 HTTP 200으로 정적 페이지를 서빙합니다. `/b/{slug}` 페이지는 `public/brand-page.css`만 사용하는 자체 완결 HTML입니다.
 
@@ -102,14 +195,16 @@
 | 스냅샷 원본 수 (28개 카테고리 상위 100 + 리더) | 1,737 |
 | 이어지는 브랜드 비율 (두음법칙 포함 / 엄격) | 77.9% / 76.4% |
 | 고유 `(첫 글자, 끝 글자)` 조합 | 1,226 |
-| 한방(막힘) 브랜드 | 292 |
+| 한방(막힘) 브랜드 | 292 (22.1%) |
+| 방향 엣지 / 평균 다음 후보 | 11,756 / 8.91개 |
 | 수제 짝퉁 사전 브랜드 | 133 |
 | 평균 주간 점수 | 127.6 |
 | 카테고리 수 | 244 |
 | `public/data/brands.json` 크기 | 434 KB (gzip 98 KB) |
 
-### 데이터 인사이트 계산 방식 (`src/insights.js`, 전부 스냅샷에서 실시간 계산 — 하드코딩 수치 없음)
+### 데이터 인사이트 계산 방식 (`src/insights.js` + `src/graph-report.js` — 전부 스냅샷에서 실시간 계산, 하드코딩 수치 없음)
 
+- **그래프 발견 5가지**(`src/graph-report.js`): 위 「이번 주 발견 리포트」 — 최장 단순 체인(상한 DFS), 블랙홀 끝 글자·한방 확정 글자, 도달 불가 브랜드, 카테고리별 한방 비율(n≥10), 점수 상위 10% 비교. 그래프 규칙은 게임 기본값과 동일(두음법칙 ON · 자기 자신 제외).
 - **순위 상승 TOP 5**: `prev != null && prev <= 300 && prev - rank > 0`을 `prev - rank` 내림차순으로 5개. (지난주 300위 이내로 제한해 4,930위→94위 같은 이상치를 제외합니다. UI에 기준 표기.)
 - **시작/끝 글자 허브 TOP 5**: `brands.json`의 이름 첫 글자/끝 글자 빈도 상위 5개와 대표 브랜드(그 글자에 해당하는 최고 점수 브랜드).
 - **카테고리 분포 TOP 8**: `catName`별 브랜드 수·비율·평균 점수·1위 브랜드·GenRank 카테고리 링크.
@@ -126,13 +221,73 @@
 
 ---
 
+## 디자인 시스템 — Toss-style Light Clean (v3)
+
+**“게임에 집중이 안 되는 장식은 뺀다”** — 쿨그레이 캔버스에 흰 카드, 블루 1색만 액센트로 쓰는 라이트 클린 UI. 모든 토큰은 `src/styles.css` 상단 `:root`에 변수로 선언되어 있고, 이 문서의 값은 코드와 동일합니다.
+
+### 색 토큰
+
+| 용도 | 변수 | 값 |
+| --- | --- | --- |
+| 캔버스(배경) | `--canvas` | `#F2F4F6` |
+| 카드 | `--card` | `#FFFFFF` |
+| 입력·중첩 채움 | `--fill` | `#F9FAFB` |
+| 헤어라인 / 강한 선 | `--line` / `--line-strong` | `#E5E8EB` / `#D1D6DB` |
+| 본문 잉크 / 보조 / 3차 | `--ink` / `--ink-2` / `--ink-3` | `#191F28` / `#4E5968` / `#8B95A1` |
+| **단일 액센트 블루** / 워시 / 딥 | `--blue` / `--blue-wash` / `--blue-deep` | **`#3182F6`** / `#E8F3FF` / `#2B73E0` |
+| 정답·한방(에메랄드) / 워시 | `--green` / `--green-fill` | `#059669` / `#E7F8F1` |
+| 오답·하트(레드) / 워시 | `--red` / `--red-fill` | `#F04452` / `#FFEBEE` |
+
+- 상태 색(에메랄드·레드)은 **정답 공개·오답 공개·하트**에만 씁니다. 나머지는 블루 1색 + 중성 회색.
+- 도전장 배너·발견 리포트 배지는 블루 워시(`#E8F3FF`), `재도전` 아웃컴 배지만 레드 워시를 씁니다.
+
+### 타이포그래피
+
+- 폰트: **Pretendard Variable** (오픈소스 CDN, `pretendardvariable-dynamic-subset.min.css`) → 시스템 한글 폰트 폴백. `letter-spacing: -0.01em`, `word-break: keep-all`.
+- 스케일: 로고 타이틀 `17~18px/800` · 문제 헤드라인 `17px/800` · 선택지 브랜드명 `18px/800` · 요약 타이틀 `22px/800` · 본문 `15px/500` · 설명 `12~13px` · 메타/칩 `10.5~12px/600~800` · HUD 숫자 `21px/800` (`font-variant-numeric: tabular-nums`).
+- 굵기는 800(제목·강조) / 700(버튼·라벨) / 600(메타) / 500(본문) 4단계만 사용.
+
+### 간격 · 모양
+
+- **4px 스케일**: `4 · 8 · 10 · 12 · 16 · 20 · 24px` (마이크로 4~8, 카드 내부 12~16, 섹션 16~20, 페이지 여백 모바일 16 / 데스크톱 24).
+- 라운드 토큰: `--radius-xl: 24px`(게임·패널 카드) · `--radius-lg: 20px` · `--radius-md: 16px`(선택지·말풍선) · `--radius-sm: 12px`(탭·칩) · 알약 `999px`(탭·배지).
+- 그림자: `--shadow-card: 0 2px 12px rgba(25,31,40,.04)` / `--shadow-float: 0 6px 20px rgba(25,31,40,.12)` — 그림자는 카드에만 은은하게, 게임 조작 요소는 테두리(`1px solid #E5E8EB`)로 구분.
+
+### 단일 화면 예산 — 390×844 (모바일)
+
+Playwright가 실제 픽셀로 검증하는 첫 화면 예산입니다(`scripts/verify_v2.py` · `scripts/verify_ui.py` · `scripts/verify_v3.py`):
+
+| 구간 | 내용 | 높이 예산 |
+| --- | --- | --- |
+| 헤더 | 로고 + 제목/주간 라벨 + 규칙 버튼 | ~58px |
+| 한 줄 소개 | `출근길 30초 · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기` (한 줄 고정, `nowrap`) | ~20px |
+| 서브 카피 | `아는 줄 알았던 브랜드의 진짜 이름 찾기 · 친구와 같은 5문제 대결` | ~18px |
+| 모드 탭 4개 | 무한 도전 / 오늘의 5문제 / 내 도감 / 이번 주 데이터 (높이 34px) | ~46px |
+| 게임 카드 | HUD(하트·점수·콤보·15초) → 타이머 바 → 이전 브랜드 → 문제 → **선택지 3개** → 두음법칙 스위치 | 카드 하단까지 **< 844px** |
+
+- 검증 결과: 390×844에서 **선택지 3개와 두음법칙 스위치까지 스크롤 없이** 들어오며(가로 넘침 0), 1280×800 데스크톱에서는 중앙 게임 카드(최대 520px) + 오른쪽 스냅샷·순위 카드 2단 레이아웃.
+- 도전장 배너는 게임 카드 맨 위 한 줄(높이 ~44px)로 압축해 5문제 진행 중에도 선택지 3개가 첫 화면 안에 남습니다.
+
+### 빈 상태 · 오류 상태
+
+- `brands.json` 로드 실패 → `데이터를 불러오지 못했어요` + **다시 시도** 버튼(재요청 성공 확인 테스트 포함).
+- 도감·데이터 검색 결과 0건 → 전용 빈 상태 카드 + `검색·필터 지우기` / `검색어 지우기` 버튼.
+- 도감에 기록 0건 → `아직 모은 브랜드가 없어요` + `첫 판 시작하기`.
+- 발견 리포트 데이터가 비어 있으면 → `이번 주 발견 리포트를 준비하고 있어요` 안내 카드(빈 스냅샷에서도 NaN/undefined 없음 — 단위 테스트).
+- 잘못된 도전장 링크(`?challenge=` 시드가 비었거나 허용 문자 밖) → 배너 없이 일반 무한 도전으로 폴백.
+- `localStorage` 값이 깨졌거나 없을 때 → 모든 파서(`parseCollection`, `parseDailyRecord`, `parseBest`)가 기본값으로 폴백하고 게임은 정상 동작.
+- 탭 전환 시 비활성 컨트롤러의 타이머·카운트다운·자동 진행을 모두 중지하고, 같은 `id`가 패널 간에 겹치지 않도록 데일리 패널은 `daily-` 접두사를 사용합니다.
+
+---
+
 ## 아키텍처
 
 ```
              [GenRank API v2]  (https://www.genrank.com/api/v2, Authorization: Bearer ***)
                     │
                     │ scripts/fetch_snapshot.py   ← GENRANK_API_KEY 는 env/Secret 에서만 읽음
-                    │ /categories + 28개 카테고리 /rankings?language=ko&limit=100
+                    │   GET /categories?language=ko&limit=1000
+                    │   GET /categories/{key}/rankings?language=ko&limit=100   (28개 카테고리)
                     ▼
         data/brands-snapshot.json  (1,737개, 커밋됨)
                     │
@@ -141,57 +296,96 @@
         public/data/brands.json  (1,320개, 434 KB / gzip 98 KB, 커밋됨)
                     │
                     ├─ vite build ───────────────────────────────────────────────┐
-                    │   dist/assets/index-*.js  (vanilla ES modules)             │
+                    │   dist/assets/index-*.js  (vanilla ES modules, no framework)│
                     │   dist/data/brands.json                                     │
                     │                                                             │
                     └─ node scripts/prerender.mjs ───────────────────────────────┤
-                        dist/index.html  (정적 홈: 히어로·대표 체인·도감 디렉터리·FAQ·JSON-LD)
+                        dist/index.html  (정적 홈: 히어로·발견 리포트·대표 체인·도감 디렉터리·FAQ·JSON-LD)
                         dist/b/{slug}/index.html × 1,320
                         dist/sitemap.xml · dist/robots.txt
                                                                                 ▼
  ┌──────────────────────────── 브라우저 (Vite + vanilla ES modules, no framework) ────────────────────────────┐
- │  src/hangul.js    음절 분해 · 두음법칙 · 초성                                                              │
- │  src/fakes.js     수제 짝퉁 사전 133개 + 결정적 한글 자모 변형기                                            │
- │  src/engine.js    후보 탐색 · 유명도 가중치 · 3지선다 턴 · 채점 · 세션(infinite / daily / drill)            │
- │  src/daily.js     KST 날짜 키 · 결정적 5문제 선택 · streak · 카운트다운 · 이모지 그리드                     │
- │  src/insights.js  주간 인사이트 · 이번 판 인사이트 · 카테고리 드릴 선택                                     │
- │  src/collection.js 내 브랜드 도감 모델(localStorage 파싱/기록/검색)                                         │
- │  src/ui/chain.js  게임 화면 · 타이머 · 공개 · 요약(인사이트 카드 + 후속 CTA)                                │
+ │  src/hangul.js        음절 분해 · 두음법칙 · 초성                                                          │
+ │  src/fakes.js         수제 짝퉁 사전 133개 + 결정적 한글 자모 변형기                                        │
+ │  src/engine.js        후보 탐색 · 유명도 가중치 · 3지선다 턴 · 채점 · 세션(infinite / daily / drill / challenge) │
+ │  src/daily.js         KST 날짜 키 · 시드 결정적 5문제 선택 · streak · 카운트다운 · 이모지 그리드             │
+ │  src/challenge.js     친구 도전장 URL 파싱/생성 · 날짜 시드=데일리 · 승리/무승부/재도전 판정                 │
+ │  src/graph-report.js  발견 리포트 엔진: 방향 그래프 · 상한 DFS 최장 체인 · 블랙홀 글자 · SCC · 카테고리 비교 │
+ │  src/insights.js      주간 인사이트 · 이번 판 인사이트 · 카테고리 드릴 선택                                 │
+ │  src/collection.js    내 브랜드 도감 모델(localStorage 파싱/기록/검색)                                       │
+ │  src/ui/discovery.js  「이번 주 발견 리포트」 HTML 빌더(데이터 탭 + 프리렌더 공용)                           │
+ │  src/ui/chain.js      게임 화면 · 타이머 · 공개 · 요약(인사이트 카드 + 친구 도전장 + 후속 CTA)               │
  │  src/ui/collection.js · src/ui/insights.js · src/ui/dom.js                                                   │
- │  src/main.js      셸 · 탭(무한/데일리/도감/데이터) · 해시 라우팅 · 모달 · 오류/빈 상태                        │
- │  src/styles.css   디자인 토큰 · 모바일 우선 레이아웃 (Toss-style Light Clean)                               │
+ │  src/main.js          셸 · 탭(무한/데일리/도감/데이터) · ?challenge= 부팅 · 해시 라우팅 · 모달 · 오류/빈 상태 │
+ │  src/styles.css       디자인 토큰 · 모바일 우선 레이아웃 (Toss-style Light Clean)                            │
  └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 디자인 — Toss-style Light Clean
+---
 
-- 쿨 그레이 캔버스(`#F2F4F6`), 화이트 카드(`#FFFFFF`, 20~24px 라운드, `#E5E8EB` 헤어라인), 단일 블루 액센트(`#3182F6`), 텍스트 `#191F28 / #4E5968 / #8B95A1`, Pretendard.
-- 상태 색은 정답 공개·하트에만: 에메랄드(`#059669` · `#E7F8F1`), 레드(`#F04452` · `#FFEBEE`).
-- 모바일 390×844 첫 화면: 헤더 → 한 줄 소개 → 4개 모드 탭 → 상태 바·이전 브랜드·문제·선택지 3개·두음법칙 토글까지 **스크롤 없이** 들어옵니다.
-- 데스크톱(≥980px): 중앙 게임 카드(최대 520px) + 오른쪽 스냅샷·내 기록·순위 상승 TOP 3 카드.
+## GenRank API v2 — 실제로 호출하는 엔드포인트 (키 없음)
 
-### 안정성 · 빈 상태 처리
+`scripts/fetch_snapshot.py`가 주간 스냅샷을 받을 때 호출하는 경로는 정확히 두 가지입니다. **API 키는 코드·저장소·브라우저 번들·git 이력 어디에도 없습니다** — 실행 시 환경변수 `GENRANK_API_KEY`(로컬) 또는 GitHub Secrets `GENRANK_API_KEY`(주간 Actions)로만 주입하고, 요청 헤더 `Authorization: Bearer <GENRANK_API_KEY>`에만 씁니다.
 
-- `brands.json` 로드 실패 → `데이터를 불러오지 못했어요` + **다시 시도** 버튼 (재요청 성공 확인 테스트 포함).
-- 도감·데이터 검색 결과 0건 → 전용 빈 상태 카드 + `검색·필터 지우기` / `검색어 지우기`.
-- 도감에 기록 0건 → `아직 모은 브랜드가 없어요` + `첫 판 시작하기`.
-- `localStorage` 값이 깨졌거나 없을 때 → 모든 파서(`parseCollection`, `parseDailyRecord`, `parseBest`)가 기본값으로 폴백하고 게임은 정상 동작.
-- 탭 전환 시 비활성 컨트롤러의 타이머·카운트다운·자동 진행을 모두 중지하고, 같은 `id`가 패널 간에 겹치지 않도록 데일리 패널은 `daily-` 접두사를 사용합니다.
+| 메서드 · 경로 | 쿼리 | 용도 |
+| --- | --- | --- |
+| `GET https://www.genrank.com/api/v2/categories` | `language=ko&limit=1000` | 카테고리 목록 + 각 카테고리 리더(리더 브랜드는 추가 호출 없이 수확) |
+| `GET https://www.genrank.com/api/v2/categories/{key}/rankings` | `language=ko&limit=100` | 대상 28개 카테고리의 주간 상위 100위(순위·이전 순위·점수·`week_start`·`methodology_version`) |
+
+- `{key}` 예: `services-financial`, `products-fashion`, `software-ecommerce` … — `TARGET_LEVEL2` 28개(+ `level=2`, 브랜드 150개 이상 소비자 카테고리 자동 보강).
+- `/api/v2/runs`는 호출하지 않습니다(주간 기준 `weekStart`·`methodologyVersion`은 `rankings` 응답의 `meta`에서 읽음). 호출 간격 2.2초(30 req/min 제한 대응), 429 시 10초 대기 후 계속.
+- 브라우저는 GenRank API를 직접 호출하지 않습니다(CORS 없음) — 매주 받아 둔 공개 스냅샷 `public/data/brands.json`만 서빙합니다.
+- API 문서: <https://www.genrank.com/data/api> · API 키 발급: <https://www.genrank.com/api-key> · 데이터 출처 표기: <https://www.genrank.com/ko-kr>
 
 ### 주간 스냅샷 자동화
 
 - `.github/workflows/update-snapshot.yml`
-  - `schedule: 0 0 * * 1` (**매주 월요일 09:00 KST** — GenRank의 일요일 주간 측정이 끝난 뒤) + 수동 `workflow_dispatch`
-  - `scripts/fetch_snapshot.py` → `scripts/build_game_data.py` → `node --test tests/engine.test.mjs` → 변경 시 `public/data/brands.json`·`data/brands-snapshot.json` 커밋/푸시 → Vercel 자동 재배포(빌드 때 `prerender.mjs`가 홈·1,320개 브랜드 페이지·사이트맵을 새 스냅샷으로 재생성).
+  - `schedule: cron: '0 0 * * 1'` (**매주 월요일 09:00 KST (UTC 00:00)** — GenRank의 일요일 주간 측정이 끝난 뒤) + 수동 `workflow_dispatch`
+  - `python scripts/fetch_snapshot.py` → `python scripts/build_game_data.py` → `node --test tests/engine.test.mjs` → 변경 시 `public/data/brands.json`·`data/brands-snapshot.json` 커밋/푸시 → Vercel 자동 재배포(빌드 때 `prerender.mjs`가 홈·발견 리포트·1,320개 브랜드 페이지·사이트맵을 새 스냅샷으로 재생성).
   - API 키는 GitHub 저장소 **Secrets `GENRANK_API_KEY`** 에만 저장됩니다.
-- **API 키는 Vercel 빌드·브라우저 번들·코드·HTML·git 이력 어디에도 들어가지 않습니다.** (번들에 `GENRANK` 문자열은 출처 표기뿐이며, API 키 접두사 패턴 검사 0건.)
+- **키 비노출 검증**: 번들·HTML·git 이력에 키 패턴 0건(문서·UI의 `GENRANK` 문자열은 출처 표기와 환경변수 이름뿐).
 
-### 보안·출처 원칙
+---
 
-- `GENRANK_API_KEY`는 `fetch_snapshot.py`가 환경변수에서만 읽고 출력하지 않습니다.
-- 브라우저는 GenRank API를 직접 호출하지 않습니다(CORS 없음). 매주 받아 둔 공개 스냅샷만 서빙합니다.
-- GenRank.com을 데이터 출처로 표기하고, 모든 브랜드 카드·인사이트 행·도감 항목·브랜드 페이지가 실제 GenRank 페이지로 연결됩니다.
-- API 문서: <https://www.genrank.com/data/api> · API 키 발급: <https://www.genrank.com/api-key>
+## 로컬 실행
+
+요구 사항: **Node 20+** (테스트는 Node 24.11.1에서 검증), Python 3.12 (데이터 빌드·UI 검증용, Playwright는 선택).
+
+```bash
+# 저장소 루트에서
+npm install
+
+npm run dev            # Vite 개발 서버 (http://localhost:5173)
+npm test               # 단위 테스트 56개 (tests/engine.test.mjs + tests/v2.test.mjs + tests/v3.test.mjs)
+npm run build          # vite build && node scripts/prerender.mjs → dist/ (홈 + /b 1,320 + sitemap + robots)
+npm run preview        # dist/ 미리보기 (http://localhost:4173)
+
+npm run verify         # (선택) Playwright E2E — 무한 도전 390×844 / 1280×800
+npm run verify:v2      # (선택) Playwright E2E — SSG·데일리·드릴·도감·데이터·브랜드 페이지·빈 상태
+npm run verify:v3      # (선택) Playwright E2E — 발견 리포트·친구 도전장·공유 링크·clipboard·스크린샷
+# (verify:* 는 먼저 npm run build 로 dist/ 를 만든 상태에서 실행)
+
+npm run data           # public/data/brands.json 재생성 (data/brands-snapshot.json → 정제 + 통계)
+npm run og             # (선택) OG 이미지 재생성 (한글 폰트 필요)
+
+# 주간 스냅샷을 직접 갱신할 때 (키는 환경변수로만 — 채팅·코드·파일에 남기지 않기)
+GENRANK_API_KEY=*** python3 scripts/fetch_snapshot.py
+python3 scripts/build_game_data.py
+```
+
+### 테스트 · 검증 결과
+
+- **`npm test`: 56/56 pass** (`tests/engine.test.mjs` 25 + `tests/v2.test.mjs` 15 + `tests/v3.test.mjs` 16)
+  - 기존: 데이터 무결성(1,320개·한글 2~8자·GenRank URL·한방 292개·슬러그 안전/고유), 두음법칙, 유명도 가중치, 짝퉁 사전 133개·전 1,320개 변형기, 3지선다 턴 결정성, 채점·세션, 데일리(KST 경계·streak·이모지·폴백), 인사이트, 도감, queue 세션, 프리렌더 산출물.
+  - **v3 그래프 발견(`tests/v3.test.mjs`)**: 노드·엣지·한방 수가 `engine.candidatesFor` 직접 계산과 일치(1,320 · 11,756 · 292), 백분율·평균 일관성, 결정성(같은 입력 → 같은 리포트), **최장 체인의 모든 인접 연결을 엔진 후보 탐색 + 두음법칙으로 하나씩 검증**(중복 없음·존재 브랜드·길이 ≥15), `verifyChainEdges`가 깨진 연결·중복·미존재 브랜드를 거부, 블랙홀 글자(끝 수·시작 수·차이·배율·최대 deficit)와 100% 한방 글자(모든 해당 브랜드가 `engine.isDeadEnd`) 수학적 대조, 도달 불가 327개·격리 시작 글자 143개·SCC·2-사이클 상호성, 카테고리 한방 비율(n≥10) 최댓값/최솟값·상위 10% 경계 점수(237.24)·평균 다음 후보·한방/도달 불가 비율 독립 재계산 대조, 발견 5개 필드 완결성, NaN/undefined 전수 스캔 0, 빈 데이터셋 안전 0값.
+  - **v3 친구 도전장**: URL 생성/파싱 왕복(`?challenge=20261230&target=118&name=휘수`), 시드·이름·목표 새니타이즈와 잘못된 입력 → null, **날짜 시드가 그날 오늘의 5문제와 5개 브랜드·A/B/C 선택지 순서·점수까지 완전히 동일**(두 세션 나란히 재생), 비날짜 시드 결정성·중복 없음, 승리/무승부/재도전/도전 완료 판정, 배너 문구(`도전장 · 목표 118점 — 같은 5문제로 승부!`), 복수전 링크, 같은 답 → 같은 점수 재현.
+  - **v3 프리렌더·메타**: 정적 홈에 새 한 줄 소개·서브 카피·발견 리포트 5장·실제 수치 헤드라인(124개 체인·스 122/25·도달 불가 327개·상위 10% 9.33 vs 8.86)·도전장 링크·FAQ 신규 항목, 브랜드 페이지의 브랜드별 title(연결 수)·description(카테고리·순위·점수·이동·연결)·`og:image:alt`·`twitter:image:alt`·canonical, 한방 브랜드 페이지 문구.
+  - **v3 문서**: README가 발견 수치·디자인 토큰·API 경로·cron·스크린샷 링크를 담고 있는지 가드.
+- **`npm run build`**: 성공 — `vite build` 약 0.5초 + `prerender` 약 0.5초. 홈 `dist/index.html` **190.5 kB**, 브랜드 페이지 1,320개, sitemap 1,321 URL.
+- **`python3 scripts/verify_ui.py`: 103/103 pass** — 기존 삼지선다 무한 도전 E2E, 콘솔/페이지/네트워크 에러 0.
+- **`python3 scripts/verify_v2.py`: 161/161 pass** — 정적 산출물·no-JS 홈·500→재시도·모바일 390×844 전체 앱 흐름(무한→요약→드릴→데이터→도감→데일리→딥링크)·깨진 localStorage·브랜드 페이지·데스크톱 1280×800, 에러 0·가로 넘침 0.
+- **`python3 scripts/verify_v3.py`: 88/88 pass** — 정적 v3 산출물, 첫 화면(한 줄 소개·서브 카피·선택지 3개·두음법칙 스위치가 844px 위), 데이터 탭 **맨 위** 발견 리포트(5장·실제 수치·체인 펼치기 전 연결 두음법칙 검증·`/b/` 15+·GenRank 15+ 링크), 친구 도전장(배너·탭 라벨 `친구 도전`·1/5·하트 없음·5문제 결정적 재생·승리 아웃컴·공유 링크 DOM·**클립보드 읽기 대조**·복수전 링크·무한 도전 복귀 시 쿼리 제거·목표 9999 → 재도전 + `같은 문제로 다시 도전`·같은 첫 문제), 목표 없는 도전장, 잘못된 시드 폴백, **데일리 공유 링크가 오늘의 5문제와 완전히 같은 5문제·선택지 순서로 재생되어 무승부 판정**, 무한 도전 요약의 5문제 도전장 버튼, 데스크톱 발견 리포트, 에러 0·가로 넘침 0.
+- **스크린샷**: `verification/v3-mobile-home.png`, `v3-mobile-report.png`, `v3-mobile-challenge.png`, `v3-mobile-summary.png` (+ `v3-desktop-report.png`), `verification/v2-mobile-daily.png`, `v2-mobile-collection.png`, `v2-mobile-insights.png`, `v2-brand-page.png`.
 
 ### AI 도구 사용 범위
 
@@ -202,53 +396,6 @@
 
 ---
 
-## 로컬 실행
-
-요구 사항: **Node 20+** (테스트는 Node 24에서 검증), Python 3.12 (데이터 빌드·UI 검증용, Playwright는 선택).
-
-```bash
-cd work/brand-wordchain
-npm install
-
-npm run dev            # Vite 개발 서버
-npm test               # 단위 테스트 40개 (tests/engine.test.mjs + tests/v2.test.mjs)
-npm run build          # vite build && node scripts/prerender.mjs  → dist/ (홈 + /b 1,320 + sitemap + robots)
-npm run preview        # dist/ 미리보기
-
-npm run verify         # (선택) 기존 Playwright E2E — 390×844 / 1280×800
-npm run verify:v2      # (선택) v2 Playwright E2E — SSG·데일리·드릴·도감·데이터·브랜드 페이지·빈 상태
-
-npm run data           # public/data/brands.json 재생성 (data/brands-snapshot.json → 정제 + 통계)
-npm run og             # (선택) OG 이미지 재생성 (한글 폰트 필요)
-
-# 주간 스냅샷을 직접 갱신할 때 (키는 환경변수로만 — 채팅·코드·파일에 남기지 않기)
-GENRANK_API_KEY=*** python3 scripts/fetch_snapshot.py
-python3 scripts/build_game_data.py
-```
-
-### 테스트·검증 결과
-
-- **`npm test`: 40/40 pass** (`tests/engine.test.mjs` 25개 + `tests/v2.test.mjs` 15개)
-  - 데이터 무결성(1,320개·한글 2~8자·GenRank URL·한방 292개·슬러그 안전/고유), 두음법칙, 유명도 가중치, 짝퉁 사전 133개(실제 브랜드 미충돌)·전 1,320개 변형기, 3지선다 턴 결정성, 채점·세션(하트/한방/타임아웃/두음법칙/공유).
-  - **오늘의 5문제**: KST 날짜 경계(15:00 UTC), 카운트다운·HH:MM:SS, 날짜별 결정적 5문제, streak 연속/끊김/같은 날 재도전 멱등성, 이모지 그리드·공유 문구, 깨진 localStorage 폴백.
-  - **인사이트**: 주간 순위 상승·허브 글자·카테고리 분포가 실제 스냅샷과 일치(수동 재계산 대조), 이번 판 인사이트(최고 상승·한방·최다 카테고리·이어 치기 후보 평균 수동 대조), 약한 카테고리 드릴 결정성.
-  - **도감**: seen/mastered/fooled/killer 기록, 파서 폴백, 검색·필터·빈 결과, 카테고리 진행, 전체 스냅샷 검색.
-  - **큐 모드 세션**: `buildTurnForBrand`(1진짜+2짝퉁·결정성), daily 5문제 진행/하트 미감소/종료, drill 재도전(하트 무시·중복 제거·빈 큐).
-  - **프리렌더 산출물**: 홈 정적 HTML(시맨틱·GenRank 링크·`/b/` 디렉터리·FAQ·푸터·JSON-LD), 전 1,320개 브랜드 페이지 생성, 한방 브랜드 페이지, 브랜드 페이지 필수 요소(순위·변동·다음 브랜드·퀴즈·JSON-LD·canonical), sitemap(1,321)·robots.
-- **`npm run build`**: 성공 — `vite build` 약 0.25초 + `prerender` 약 0.25초. 홈 `dist/index.html` 160.2 kB, 브랜드 페이지 1,320개(평균 약 5.5 kB), sitemap 1,321 URL.
-- **`python3 scripts/verify_ui.py`: 103/103 pass** — 기존 삼지선다 무한 도전 E2E(정답 3턴·오답 공개·15초 타임아웃·하트 소진·요약·공유·재시작·데스크톱), 콘솔/페이지/네트워크 에러 0.
-- **`python3 scripts/verify_v2.py`: 158~161/161 pass** (플레이 중 만난 브랜드에 따라 집중 도전 문항 수가 달라 검사 수가 조금 변동) — 아래 항목 + 콘솔·페이지 에러 0, 실패 요청 0, 예상 밖 4xx/5xx 0.
-  - **정적 산출물**: `dist/b` 1,320개, sitemap 1,321, robots, 브랜드 페이지 필수 요소.
-  - **no-JS 390×844**: 홈에 소개·대표 체인·도감 디렉터리·FAQ·출처 푸터, GenRank 링크 30+, `/b/` 링크 100+, 한방 브랜드 페이지.
-  - **에러/재시도**: `brands.json` 500 → 오류 UI + `다시 시도`로 복구.
-  - **모바일 390×844 앱**: 첫 화면 한 줄 소개(한 줄에 맞음)·탭 4개·선택지 3개·두음법칙 스위치가 스크롤 없이 보임 → 무한 도전 요약의 이번 판 인사이트 5행·링크·후속 CTA → 틀린 브랜드 다시 도전(순서·개수 일치) → 약한 카테고리 집중 도전(한 카테고리만) → 무한 도전 복귀 → 이번 주 데이터(수치·TOP 5·허브 10·카테고리 8·검색·빈 상태) → 내 도감(기록·링크·카테고리 진행·검색·필터·빈 상태·localStorage) → 탭 왕복 세션 유지 → 오늘의 5문제(결정적 5문제·이모지 그리드·streak 1일·초 단위 카운트다운·공유·저장) → 새로고침 후 완료 카드·같은 첫 문제·streak 유지 → `#data`/`#collection` 해시 딥링크.
-  - **깨진 localStorage**: 컬렉션·데일리·두음법칙·최고기록 모두 폴백, 도감 빈 상태·첫 판 CTA·데일리 새로 시작.
-  - **브랜드 페이지 `/b/다이소` (모바일+데스크톱)**: 클린 URL 200, 제목·h1·순위·점수·변동·한방 여부·다음 브랜드 내부 링크·GenRank 링크·짝퉁 퀴즈(다이소/다잇소/다없소)·JSON-LD 파싱·canonical·푸터, 한방 브랜드 페이지·`/b/숨고` 200, 가로 넘침 없음.
-  - **데스크톱 1280×800**: 2단 레이아웃·탭·사이드 순위 상승·데이터/도감/브랜드 페이지 가로 넘침 없음.
-- **스크린샷**: `verification/v2-mobile-home.png`, `v2-mobile-summary.png`, `v2-mobile-daily.png`, `v2-mobile-insights.png`, `v2-brand-page.png` (+ `v2-mobile-collection.png`, `v2-desktop-home.png`, 기존 `mobile-home.png` 등).
-
----
-
 ## 프로젝트 구조
 
 ```
@@ -256,17 +403,18 @@ brand-wordchain/
 ├── index.html                    # SEO·OG 메타, Pretendard CDN, #app (prerender가 정적 콘텐츠 주입)
 ├── vite.config.js                # base './', outDir dist
 ├── vercel.json                   # cleanUrls, trailingSlash false, brands.json 캐시 헤더
-├── package.json                  # build = vite build && node scripts/prerender.mjs
+├── package.json                  # build = vite build && node scripts/prerender.mjs, test = engine+v2+v3
 ├── data/
 │   ├── brands-snapshot.json      # 주간 스냅샷 원본 (커밋)
 │   └── raw_categories.json       # 카테고리 메타 (gitignore, 없으면 fetch 시 재요청)
 ├── scripts/
 │   ├── fetch_snapshot.py         # GenRank API v2 → brands-snapshot.json (키는 env만)
 │   ├── build_game_data.py        # 정제 + 연결성 통계 → public/data/brands.json
-│   ├── prerender.mjs             # SSG: 홈 정적 HTML 주입 + /b/{slug} 1,320 + sitemap + robots
+│   ├── prerender.mjs             # SSG: 홈(발견 리포트 포함) + /b/{slug} 1,320 + sitemap + robots
 │   ├── make_og_image.py          # public/og-image.png (Pillow)
-│   ├── verify_ui.py              # Playwright E2E (기존 무한 도전)
-│   └── verify_v2.py              # Playwright E2E (v2: SSG·데일리·드릴·도감·데이터·브랜드 페이지)
+│   ├── verify_ui.py              # Playwright E2E (무한 도전)
+│   ├── verify_v2.py              # Playwright E2E (SSG·데일리·드릴·도감·데이터·브랜드 페이지)
+│   └── verify_v3.py              # Playwright E2E (발견 리포트·친구 도전장·공유·스크린샷)
 ├── public/
 │   ├── data/brands.json          # 게임 데이터 (1,320개, 커밋)
 │   ├── brand-page.css            # /b/{slug} 정적 페이지 전용 스타일
@@ -275,12 +423,13 @@ brand-wordchain/
 ├── src/
 │   ├── main.js · styles.css
 │   ├── hangul.js · fakes.js · engine.js
-│   ├── daily.js · insights.js · collection.js
-│   └── ui/dom.js · ui/chain.js · ui/collection.js · ui/insights.js
+│   ├── daily.js · challenge.js · graph-report.js · insights.js · collection.js
+│   └── ui/dom.js · ui/chain.js · ui/collection.js · ui/insights.js · ui/discovery.js
 ├── tests/
 │   ├── engine.test.mjs           # 25 tests
-│   └── v2.test.mjs               # 15 tests (daily·insights·collection·queue·prerender)
-├── verification/*.png            # UI 검증 스크린샷
+│   ├── v2.test.mjs               # 15 tests (daily·insights·collection·queue·prerender)
+│   └── v3.test.mjs               # 16 tests (graph-report·challenge·prerender v3·docs)
+├── verification/*.png            # UI 검증 스크린샷 (v3-*.png = README 대표 이미지)
 └── .github/workflows/update-snapshot.yml
 ```
 
@@ -290,7 +439,7 @@ brand-wordchain/
 
 - **Vercel**: Framework Vite · Build `npm run build` · Output `dist` · GitHub `main` 푸시 시 자동 배포.
 - **GitHub Secrets**: `GENRANK_API_KEY` (주간 자동 갱신 전용).
-- **도메인**이 `brand-wordchain.vercel.app`이 아니게 되면 `scripts/prerender.mjs`의 `SITE_URL`, `index.html`의 `canonical`/`og:url`/`og:image`를 함께 수정합니다.
+- **도메인**이 `brand-wordchain.vercel.app`이 아니게 되면 `scripts/prerender.mjs`의 `SITE_URL`, `src/challenge.js`의 `CHALLENGE_SITE`, `index.html`의 `canonical`/`og:url`/`og:image`를 함께 수정합니다.
 - **GenRank.com Dev Contest 2027** (development track · 온라인 해커톤)
   - 제출 마감: **2027-01-11 23:59 KST** · 결과 발표: **2027-01-19**
   - 출품작 이름: **브랜드 말잇기 — 다이소? 다잇소? 다없소?** (`brand-wordchain`)
