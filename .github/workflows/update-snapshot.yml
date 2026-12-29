@@ -41,8 +41,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run engine tests
-        run: node --test tests/engine.test.mjs
+      - name: Run tests
+        run: npm test
 
       - name: Commit dataset if it changed
         run: |
