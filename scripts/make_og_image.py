@@ -2,6 +2,8 @@
 """
 Generate public/og-image.png (1200x630) for link previews.
 
+Arcade Neo-Brutalism theme: bright dot-grid canvas, thick black borders,
+hard offset shadows, electric yellow / mint / hot pink palette.
 Showcases the single 삼지선다 끝말잇기 mode: 다이소? 다잇소? 다없소?
 
 Usage:
@@ -24,22 +26,21 @@ DATA_PATH = ROOT / "public" / "data" / "brands.json"
 OUT_PATH = ROOT / "public" / "og-image.png"
 
 W, H = 1200, 630
-PAPER = (250, 248, 244)
+
+CANVAS = (244, 247, 255)   # #F4F7FF
+DOT = (208, 213, 226)      # crisp grid dots
+INK = (17, 17, 17)         # #111111
 CARD = (255, 255, 255)
-INK = (24, 24, 27)
-INK_SOFT = (63, 59, 54)
-MUTED = (110, 104, 94)
-LINE = (229, 225, 216)
-LINE_STRONG = (211, 205, 192)
-CORAL = (232, 76, 61)
-CORAL_DEEP = (201, 58, 44)
-CORAL_TINT = (253, 236, 233)
-CORAL_LINE = (246, 201, 194)
-EMERALD = (18, 128, 92)
-EMERALD_TINT = (230, 244, 238)
-EMERALD_LINE = (191, 224, 211)
-EMERALD_WASH = (247, 251, 249)
-PAPER_DEEP = (241, 236, 226)
+INK_SOFT = (43, 43, 51)
+MUTED = (75, 85, 99)
+YELLOW = (255, 225, 53)    # #FFE135
+YELLOW_WASH = (255, 251, 224)
+MINT = (0, 217, 126)       # #00D97E
+MINT_WASH = (217, 255, 238)
+PINK = (255, 71, 126)      # #FF477E
+PINK_WASH = (255, 227, 236)
+CYAN = (56, 189, 248)      # #38BDF8
+CYAN_WASH = (224, 242, 254)
 
 FONT_CANDIDATES = [
     os.environ.get("OG_FONT_DIR", ""),
@@ -75,25 +76,42 @@ def rounded(draw: ImageDraw.ImageDraw, box, radius, fill=None, outline=None, wid
     draw.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=width)
 
 
-def draw_logo(img: Image.Image, x: int, y: int, size: int = 54) -> None:
+def hard_card(draw: ImageDraw.ImageDraw, box, radius, fill, outline=INK, border=4, shadow=6):
+    """Neo-brutalist card: black hard offset shadow + fill + thick black border."""
+    x0, y0, x1, y1 = box
+    rounded(draw, (x0 + shadow, y0 + shadow, x1 + shadow, y1 + shadow), radius, fill=INK)
+    rounded(draw, box, radius, fill=fill, outline=outline, width=border)
+
+
+def sticker_pill(draw: ImageDraw.ImageDraw, x: int, y: int, text: str, font, fill, fg=INK,
+                 border=3, shadow=4, pad_x: int = 18, height: int = 44, radius: int | None = None) -> tuple[int, int]:
+    """Draw a neo-brutalist pill starting at (x, y). Returns (width, height)."""
+    tw = draw.textlength(text, font=font)
+    w = int(tw) + pad_x * 2
+    r = radius if radius is not None else height // 2
+    rounded(draw, (x + shadow, y + shadow, x + w + shadow, y + height + shadow), r, fill=INK)
+    rounded(draw, (x, y, x + w, y + height), r, fill=fill, outline=INK, width=border)
+    draw.text((x + pad_x, y + height // 2), text, font=font, fill=fg, anchor="lm")
+    return w, height
+
+
+def draw_dots(img: Image.Image, box, step: int = 26, radius: float = 2.0, color=DOT) -> None:
     d = ImageDraw.Draw(img)
-    rounded(d, (x, y, x + size, y + size), int(size * 0.29), fill=CORAL)
-    pad = int(size * 0.17)
-    tw = int(size * 0.34)
-    th = int(size * 0.48)
-    ty = y + (size - th) // 2
-    rounded(d, (x + pad, ty, x + pad + tw, ty + th), int(size * 0.09), fill=PAPER)
-    rounded(d, (x + pad + int(size * 0.27), ty, x + pad + int(size * 0.27) + tw, ty + th),
-            int(size * 0.09), fill=INK, outline=PAPER, width=max(2, size // 24))
-    r = max(2, int(size * 0.055))
-    cx = x + pad + int(size * 0.27) + tw // 2
-    cy = ty + th // 2
-    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=PAPER)
+    x0, y0, x1, y1 = box
+    y = y0 + 10
+    row = 0
+    while y < y1:
+        x = x0 + 14 + (step // 2 if row % 2 else 0)
+        while x < x1:
+            d.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color)
+            x += step
+        y += step
+        row += 1
 
 
 def draw_word(draw: ImageDraw.ImageDraw, font, word: str, x: int, y_mid: int,
-              mark_index: int | None = None, fill=INK, accent=CORAL_DEEP, tint=CORAL_TINT) -> int:
-    """Draw `word`, optionally highlighting the syllable at `mark_index`. Returns end x."""
+              mark_index: int | None = None, fill=INK) -> int:
+    """Draw `word`; optionally highlight the syllable at `mark_index` with a pink sticker box."""
     asc, desc = font.getmetrics()
     text_h = asc + desc
     y_top = y_mid - text_h // 2
@@ -101,13 +119,95 @@ def draw_word(draw: ImageDraw.ImageDraw, font, word: str, x: int, y_mid: int,
     for i, ch in enumerate(word):
         tw = draw.textlength(ch, font=font)
         if mark_index is not None and i == mark_index:
-            pad = 5
-            rounded(draw, (cx - pad, y_mid - text_h // 2 + 1, cx + tw + pad, y_mid + text_h // 2 - 1), 9, fill=tint)
-            draw.text((cx, y_top), ch, font=font, fill=accent)
+            pad_x, pad_y = 5, 4
+            box = (cx - pad_x + 3, y_mid - text_h // 2 + pad_y + 4, cx + tw + pad_x + 3, y_mid + text_h // 2 - pad_y + 4)
+            rounded(draw, box, 9, fill=INK)
+            box2 = (cx - pad_x, y_mid - text_h // 2 + pad_y, cx + tw + pad_x, y_mid + text_h // 2 - pad_y)
+            rounded(draw, box2, 9, fill=PINK, outline=INK, width=3)
+            draw.text((cx, y_top), ch, font=font, fill=INK)
         else:
             draw.text((cx, y_top), ch, font=font, fill=fill)
         cx += int(tw)
     return cx
+
+
+def tilted_board(bold_p: str) -> Image.Image:
+    """Right-hand tilted white board with the 3 choice cards, drawn on an RGBA layer."""
+    LW, LH = 480, 452
+    layer = Image.new("RGBA", (LW, LH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+
+    # header row
+    f_head = F(bold_p, 24)
+    d.text((14, 8), "3개 중 진짜 브랜드는?", font=f_head, fill=INK + (255,))
+    f_pill = F(bold_p, 17)
+    pill_label = "15초"
+    pw = int(d.textlength(pill_label, font=f_pill)) + 26
+    px = LW - 14 - pw
+    sticker_pill(d, px, 4, pill_label, f_pill, YELLOW + (255,), border=3, shadow=3,
+                 pad_x=13, height=32)
+
+    card_x, card_w, card_h, gap = 14, 430, 92, 14
+    top = 52
+    f_letter = F(bold_p, 21)
+    f_word = F(bold_p, 40)
+    f_tag = F(bold_p, 17)
+
+    cards = [
+        {"letter": "A", "word": "다이소", "mark": None, "real": True},
+        {"letter": "B", "word": "다잇소", "mark": 1, "real": False},
+        {"letter": "C", "word": "다없소", "mark": 1, "real": False},
+    ]
+
+    for idx, card in enumerate(cards):
+        y = top + idx * (card_h + gap)
+        box = (card_x, y, card_x + card_w, y + card_h)
+        if card["real"]:
+            hard_card(d, box, 18, MINT + (255,), border=4, shadow=6)
+        else:
+            hard_card(d, box, 18, CARD + (255,), border=4, shadow=6)
+
+        # letter badge (chunky rounded square)
+        lb = 44
+        lx = card_x + 16
+        ly = y + (card_h - lb) // 2
+        if card["real"]:
+            lfill, lfg = INK + (255,), YELLOW + (255,)
+        else:
+            lfill, lfg = CYAN + (255,), INK + (255,)
+        rounded(d, (lx + 3, ly + 3, lx + lb + 3, ly + lb + 3), 12, fill=INK + (255,))
+        rounded(d, (lx, ly, lx + lb, ly + lb), 12, fill=lfill, outline=INK + (255,), width=3)
+        d.text((lx + lb // 2, ly + lb // 2), card["letter"], font=f_letter, fill=lfg, anchor="mm")
+
+        # word
+        draw_word(d, f_word, card["word"], card_x + 76, y + card_h // 2 + 1,
+                  mark_index=card["mark"] if not card["real"] else None, fill=INK + (255,))
+
+        # tag
+        tag = "진짜 ✓" if card["real"] else "짝푸"
+        tw = d.textlength(tag, font=f_tag)
+        th = 32
+        tw_box = int(tw) + 24
+        tx = card_x + card_w - tw_box - 16
+        ty = y + (card_h - th) // 2
+        if card["real"]:
+            tfill, tfg = INK + (255,), YELLOW + (255,)
+        else:
+            tfill, tfg = PINK + (255,), INK + (255,)
+        rounded(d, (tx + 3, ty + 3, tx + tw_box + 3, ty + th + 3), th // 2, fill=INK + (255,))
+        rounded(d, (tx, ty, tx + tw_box, ty + th), th // 2, fill=tfill, outline=INK + (255,), width=3)
+        d.text((tx + tw_box // 2, ty + th // 2), tag, font=f_tag, fill=tfg, anchor="mm")
+
+    # solved stamp
+    stamp = "진짜는 ‘다이소’! 짝푸는 ‘다잇소’ · ‘다없소’"
+    f_stamp = F(bold_p, 17)
+    sw = int(d.textlength(stamp, font=f_stamp)) + 34
+    sx = (LW - sw) // 2
+    sy = top + 3 * card_h + 2 * gap + 16
+    sticker_pill(d, sx, sy, stamp, f_stamp, YELLOW + (255,), border=3, shadow=4,
+                 pad_x=17, height=36)
+
+    return layer
 
 
 def main() -> None:
@@ -118,117 +218,65 @@ def main() -> None:
     data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
     count = data.get("count", 1320)
     week_label = data.get("weekLabel", "2026-53주")
-    week_start = data.get("weekStart", "2026-12-27")
 
     bold_p = find_font("bold", args.font_dir)
     med_p = find_font("medium", args.font_dir)
 
-    img = Image.new("RGB", (W, H), PAPER)
+    img = Image.new("RGB", (W, H), CANVAS)
     d = ImageDraw.Draw(img)
+    draw_dots(img, (0, 0, W, H))
 
-    # subtle frame accent
-    rounded(d, (40, 40, W - 40, H - 40), 34, outline=LINE, width=2)
+    # ---- outer panel: hard black shadow + thick black frame ----------------
+    panel = (26, 24, 1150, 596)
+    rounded(d, (panel[0] + 12, panel[1] + 12, panel[2] + 12, panel[3] + 12), 28, fill=INK)
+    rounded(d, panel, 28, fill=CANVAS)
+    draw_dots(img, (panel[0] + 4, panel[1] + 4, panel[2] - 4, panel[3] - 4))
+    rounded(d, panel, 28, outline=INK, width=6)
 
-    # --- left column -------------------------------------------------------
-    x0 = 84
-    draw_logo(img, x0, 84, 52)
-    f_eyebrow = F(med_p, 23)
-    d.text((x0 + 68, 96), f"GenRank.com Dev Contest 2027 · {week_label}", font=f_eyebrow, fill=MUTED)
+    # ---- left column -------------------------------------------------------
+    x0 = 74
 
-    f_title = F(bold_p, 104)
-    d.text((x0 - 4, 168), "브랜드", font=f_title, fill=INK)
-    d.text((x0 - 4, 282), "말잇기", font=f_title, fill=CORAL)
+    # chunky yellow badge
+    f_eyebrow = F(bold_p, 21)
+    sticker_pill(d, x0, 62, f"GenRank.com Dev Contest 2027 · {week_label}", f_eyebrow, YELLOW,
+                 border=4, shadow=5, pad_x=22, height=50)
 
-    f_sub = F(med_p, 28)
-    d.text((x0, 430), f"{count:,}개 한국 브랜드로 노는 삼지선다 끝말잇기", font=f_sub, fill=INK_SOFT)
+    # huge title: 브랜드 / 말잇기 (tilted yellow highlighter behind 말잇기)
+    f_title = F(bold_p, 106)
+    d.text((x0 - 6, 146), "브랜드", font=f_title, fill=INK, anchor="la")
 
-    # mode chips
-    f_chip = F(bold_p, 22)
-    chip_y = 490
-    chips = [("진짜 1개 vs 짝푸 2개", INK, CARD, None), ("하트 3개 · 15초", CORAL_DEEP, CARD, LINE_STRONG)]
-    cx = x0
-    for label, fg, bg, outline in chips:
-        tw = d.textlength(label, font=f_chip)
-        w = int(tw) + 40
-        rounded(d, (cx, chip_y, cx + w, chip_y + 46), 23, fill=bg, outline=outline, width=2 if outline else 0)
-        d.text((cx + 20, chip_y + 9), label, font=f_chip, fill=fg)
-        cx += w + 12
+    title2_x, title2_y = x0 - 6, 268
+    bbox = d.textbbox((title2_x, title2_y), "말잇기", font=f_title, anchor="la")
+    bx0, by0, bx1, by1 = bbox
+    pad_x, pad_top, pad_bottom = 20, 12, 8
+    hw = (bx1 - bx0) + pad_x * 2
+    hh = (by1 - by0) + pad_top + pad_bottom
+    box_layer = Image.new("RGBA", (hw + 60, hh + 60), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(box_layer)
+    rounded(bd, (36 + 8, 36 + 8, 36 + hw + 8, 36 + hh + 8), 22, fill=INK + (255,))
+    rounded(bd, (36, 36, 36 + hw, 36 + hh), 22, fill=YELLOW + (255,), outline=INK + (255,), width=5)
+    box_rot = box_layer.rotate(-3, resample=Image.BICUBIC, expand=True)
+    bcx = (bx0 + bx1) // 2 - pad_x + pad_x  # center of the padded box
+    bcx = bx0 - pad_x + hw // 2
+    bcy = by0 - pad_top + hh // 2
+    img.paste(box_rot, (int(bcx - box_rot.width / 2), int(bcy - box_rot.height / 2)), box_rot)
+    d = ImageDraw.Draw(img)
+    d.text((title2_x, title2_y), "말잇기", font=f_title, fill=INK, anchor="la")
 
-    f_attr = F(med_p, 20)
-    rounded(d, (x0, 574, x0 + 10, 584), 3, fill=CORAL)
-    d.text((x0 + 20, 566), f"데이터 출처: GenRank.com (한국어 인덱스 · {week_start} 주간)", font=f_attr, fill=MUTED)
+    # subtitle
+    f_sub = F(bold_p, 27)
+    d.text((x0, 476), f"{count:,}개 한국 브랜드 · 삼지선다 끝말잇기", font=f_sub, fill=INK, anchor="la")
 
-    # --- right board: 삼지선다 choice cards -------------------------------
-    bx, bw = 706, 410
+    # crisp source line as a sticker pill
+    f_attr = F(bold_p, 21)
+    sticker_pill(d, x0, 524, "출처: GenRank.com", f_attr, CARD, border=3, shadow=4,
+                 pad_x=18, height=42)
 
-    f_head = F(bold_p, 24)
-    d.text((bx + 4, 86), "3개 중 진짜 브랜드는?", font=f_head, fill=INK)
-    # 15초 pill on the right of the header
-    f_pill = F(bold_p, 18)
-    pill_label = "15초"
-    pw = int(d.textlength(pill_label, font=f_pill)) + 26
-    rounded(d, (bx + bw - pw - 4, 84, bx + bw - 4, 84 + 34), 17, fill=CORAL_TINT, outline=CORAL_LINE, width=2)
-    d.text((bx + bw - 4 - pw // 2 - 13, 91), pill_label, font=f_pill, fill=CORAL_DEEP)
-
-    card_h = 94
-    gap = 14
-    top = 138
-    f_letter = F(bold_p, 22)
-    f_word = F(bold_p, 40)
-    f_tag = F(bold_p, 17)
-
-    # A = 진짜 다이소, B = 짝푸 다잇소, C = 짝푸 다없소
-    cards = [
-        {"letter": "A", "word": "다이소", "mark": None, "real": True},
-        {"letter": "B", "word": "다잇소", "mark": 1, "real": False},
-        {"letter": "C", "word": "다없소", "mark": 1, "real": False},
-    ]
-
-    for idx, card in enumerate(cards):
-        y = top + idx * (card_h + gap)
-        if card["real"]:
-            rounded(d, (bx, y, bx + bw, y + card_h), 20, fill=EMERALD_WASH, outline=EMERALD, width=3)
-        else:
-            rounded(d, (bx, y, bx + bw, y + card_h), 20, fill=CARD, outline=LINE_STRONG, width=2)
-
-        # letter circle
-        cx_c = bx + 40
-        cy_c = y + card_h // 2
-        r = 20
-        if card["real"]:
-            d.ellipse((cx_c - r, cy_c - r, cx_c + r, cy_c + r), fill=EMERALD)
-            d.text((cx_c, cy_c), card["letter"], font=f_letter, fill=CARD, anchor="mm")
-        else:
-            d.ellipse((cx_c - r, cy_c - r, cx_c + r, cy_c + r), fill=PAPER_DEEP)
-            d.text((cx_c, cy_c), card["letter"], font=f_letter, fill=INK_SOFT, anchor="mm")
-
-        # brand name
-        draw_word(d, f_word, card["word"], bx + 74, y + card_h // 2 + 2,
-                  mark_index=card["mark"] if not card["real"] else None,
-                  fill=INK, accent=CORAL_DEEP, tint=CORAL_TINT)
-
-        # tag pill
-        tag = "진짜 ✓" if card["real"] else "짝푸"
-        tw = d.textlength(tag, font=f_tag)
-        tw_box = int(tw) + 26
-        tx0 = bx + bw - tw_box - 20
-        ty0 = y + card_h // 2 - 15
-        if card["real"]:
-            rounded(d, (tx0, ty0, tx0 + tw_box, ty0 + 30), 15, fill=EMERALD_TINT, outline=EMERALD_LINE, width=2)
-            d.text((tx0 + tw_box // 2, ty0 + 15), tag, font=f_tag, fill=EMERALD, anchor="mm")
-        else:
-            rounded(d, (tx0, ty0, tx0 + tw_box, ty0 + 30), 15, fill=CORAL_TINT, outline=CORAL_LINE, width=2)
-            d.text((tx0 + tw_box // 2, ty0 + 15), tag, font=f_tag, fill=CORAL_DEEP, anchor="mm")
-
-    # solved stamp under the cards
-    stamp = "진짜는 ‘다이소’! 짝푸는 ‘다잇소’ · ‘다없소’"
-    f_stamp = F(med_p, 17)
-    sw = int(d.textlength(stamp, font=f_stamp)) + 34
-    sy = top + 3 * card_h + 2 * gap + 20
-    if sy + 38 < H - 44:
-        rounded(d, (bx + (bw - sw) // 2, sy, bx + (bw + sw) // 2, sy + 38), 19,
-                fill=EMERALD_TINT, outline=EMERALD_LINE, width=2)
-        d.text((bx + bw // 2, sy + 19), stamp, font=f_stamp, fill=EMERALD, anchor="mm")
+    # ---- right board: tilted white neo-brutalist choice board --------------
+    board = tilted_board(bold_p)
+    board_rot = board.rotate(-2, resample=Image.BICUBIC, expand=True)
+    cx, cy = 892, 312
+    img.paste(board_rot, (int(cx - board_rot.width / 2), int(cy - board_rot.height / 2)), board_rot)
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     img.save(OUT_PATH, "PNG", optimize=True)

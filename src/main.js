@@ -57,12 +57,11 @@ const app = {
   },
 };
 
-function logoMark(size = 38) {
-  return `<svg class="logo-mark" width="${size}" height="${size}" viewBox="0 0 38 38" aria-hidden="true">
-    <rect x="1" y="1" width="36" height="36" rx="11" fill="#E84C3D"/>
-    <rect x="7.5" y="10" width="13" height="18" rx="3.5" fill="#FAF8F4"/>
-    <rect x="17.5" y="10" width="13" height="18" rx="3.5" fill="#18181B" stroke="#FAF8F4" stroke-width="1.6"/>
-    <circle cx="24" cy="19" r="2.1" fill="#FAF8F4"/>
+function logoMark(size = 40) {
+  return `<svg class="logo-mark" width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true">
+    <rect x="6" y="6" width="31" height="31" rx="8" fill="#111111"/>
+    <rect x="3" y="3" width="31" height="31" rx="8" fill="#FFE135" stroke="#111111" stroke-width="4"/>
+    <text x="18.5" y="26.5" text-anchor="middle" font-family="'Black Han Sans', 'Pretendard Variable', sans-serif" font-size="21" font-weight="400" fill="#111111">말</text>
   </svg>`;
 }
 

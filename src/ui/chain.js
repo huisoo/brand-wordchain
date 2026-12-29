@@ -285,7 +285,7 @@ export function mountGame(root, engine, app) {
           ? '<span class="choice-tag choice-tag--real">진짜 ✓</span>'
           : `<span class="choice-tag choice-tag--fake">짝푸${picked ? ' · 내 선택' : ''}</span>`;
         const meta = isReal
-          ? `<span class="choice-meta">${esc(choice.brand.catName)} · GenRank #${esc(choice.brand.rank)} <span aria-hidden="true">↗</span></span>`
+          ? `<span class="choice-meta">${esc(choice.brand.catName)} · <span class="choice-rank">GenRank #${esc(choice.brand.rank)} <span aria-hidden="true">↗</span></span></span>`
           : '';
         if (isReal) {
           return `

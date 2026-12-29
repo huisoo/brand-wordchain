@@ -332,7 +332,14 @@ def main() -> int:
         ck.check("missed real brand added to chain", page.locator(".chain-item--missed").count() == 1)
         missed_name = page.eval_on_selector(".chain-item--missed .chain-name", "e => e.textContent.replace('↗', '').trim()")
         ck.check("missed brand in chain links to GenRank", page.get_attribute(".chain-item--missed .chain-name", "href").startswith("https://www.genrank.com/ko-kr/e/"))
-        ck.check("next prompt starts from the missed real brand's last syllable", page.inner_text(".syllable-tile").strip() == missed_name[-1], page.inner_text(".syllable-tile"))
+        next_tile = page.inner_text(".syllable-tile").strip()
+        if missed_name in dead_names:
+            # A missed brand with no follow-up (한방) jumps to a fresh popular brand seed.
+            latest_name = page.eval_on_selector(".chain-item.is-latest .chain-name", "e => e.textContent.replace('↗', '').trim()")
+            ck.check("missed 한방 brand → fresh bonus seed starts the next turn",
+                     page.locator(".chain-item--bonus").count() == 1 and next_tile == latest_name[-1], next_tile)
+        else:
+            ck.check("next prompt starts from the missed real brand's last syllable", next_tile == missed_name[-1], next_tile)
 
         # --- timeout (15s) → heart -1 ---
         print("  waiting ~15s for the turn timeout reveal…")
