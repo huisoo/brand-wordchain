@@ -283,7 +283,7 @@ export function mountGame(root, engine, app) {
         ].filter(Boolean).join(' ');
         const tag = isReal
           ? '<span class="choice-tag choice-tag--real">진짜 ✓</span>'
-          : `<span class="choice-tag choice-tag--fake">짝푸${picked ? ' · 내 선택' : ''}</span>`;
+          : `<span class="choice-tag choice-tag--fake">짝퉁${picked ? ' · 내 선택' : ''}</span>`;
         const meta = isReal
           ? `<span class="choice-meta">${esc(choice.brand.catName)} · <span class="choice-rank">GenRank #${esc(choice.brand.rank)} <span aria-hidden="true">↗</span></span></span>`
           : '';
@@ -328,11 +328,11 @@ export function mountGame(root, engine, app) {
 
   function revealPanelHTML(reveal) {
     if (!reveal || reveal.correct) return '';
-    const badge = reveal.timedOut ? '시간 초과 · 하트 -1' : '짝푸에 속았어요 · 하트 -1';
+    const badge = reveal.timedOut ? '시간 초과 · 하트 -1' : '짝퉁에 속았어요 · 하트 -1';
     const title = `진짜는 ‘${esc(reveal.real.name)}’!`;
     const desc = reveal.timedOut
       ? `15초 안에 고르지 못했어요. 진짜 ‘${esc(reveal.real.name)}’의 끝 글자로 이어서 계속해요.`
-      : `‘${esc(reveal.pickedName)}’은(는) 짝푸였어요. 진짜 ‘${esc(reveal.real.name)}’의 끝 글자로 이어서 계속해요.`;
+      : `‘${esc(reveal.pickedName)}’은(는) 짝퉁이었어요. 진짜 ‘${esc(reveal.real.name)}’의 끝 글자로 이어서 계속해요.`;
     const next = reveal.gameOver ? '결과 보기' : '계속하기';
     return `
       <div class="reveal-panel is-miss">
@@ -378,8 +378,8 @@ export function mountGame(root, engine, app) {
     const shareText = session.shareText();
     const title = `${st.correct}개 이은 기록 · ${formatNumber(st.score)}점`;
     const desc = fooled
-      ? `짝푸 ‘${esc(fooled)}’에 속았어요. 다음엔 진짜를 골라 보세요!`
-      : '짝푸에 한 번도 안 속았어요. 완벽한 눈썰미!';
+      ? `짝퉁 ‘${esc(fooled)}’에 속았어요. 다음엔 진짜를 골라 보세요!`
+      : '짝퉁에 한 번도 안 속았어요. 완벽한 눈썰미!';
     const bestScore = best && best.score ? best.score : 0;
     const rows = st.history.map((row) => {
       const iconMark = row.correct ? '✓' : row.timedOut ? '⏱' : '✕';
@@ -388,7 +388,7 @@ export function mountGame(root, engine, app) {
         : row.timedOut
           ? '<span class="fooled-tag">시간 초과</span>'
           : `<span class="fooled-tag">‘${esc(row.pickedName)}’에 속음</span>`;
-      const fakes = row.correct ? '' : `<small class="review-fakes">짝푸: ${esc(row.fakeNames.join(' · '))}</small>`;
+      const fakes = row.correct ? '' : `<small class="review-fakes">짝퉁: ${esc(row.fakeNames.join(' · '))}</small>`;
       return `
         <li class="review-item ${row.correct ? 'is-correct' : 'is-miss'}">
           <span class="review-mark" aria-hidden="true">${iconMark}</span>
@@ -416,7 +416,7 @@ export function mountGame(root, engine, app) {
         </div>
         <p class="summary__best">최고 기록 <b>${formatNumber(bestScore)}점</b></p>
         <div class="review">
-          <p class="eyebrow">이어 온 브랜드 · 속은 짝푸</p>
+          <p class="eyebrow">이어 온 브랜드 · 속은 짝퉁</p>
           <ol class="review-list">${rows}</ol>
         </div>
         <div class="share-box">
@@ -452,8 +452,8 @@ export function mountGame(root, engine, app) {
     syncTimerView();
     const strip = root.querySelector('#chain-strip');
     if (strip) {
-      strip.scrollTop = strip.scrollHeight;
-      strip.classList.toggle('is-scrolled', strip.scrollTop > 4);
+      strip.scrollLeft = strip.scrollWidth;
+      strip.classList.toggle('is-scrolled', strip.scrollLeft > 4);
     }
     if (focus) {
       const btn = root.querySelector('.reveal-panel [data-action="advance"]');

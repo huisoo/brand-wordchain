@@ -1,4 +1,4 @@
-// 짝푸 오타 브랜드 — handcrafted funny fakes for famous brands + a deterministic
+// 짝퉁 오타 브랜드 — handcrafted funny fakes for famous brands + a deterministic
 // Hangul mutator for every other brand. Fakes must always be pure Hangul,
 // differ from the real brand, never collide with each other, and never be an
 // actual GenRank brand in the dataset.

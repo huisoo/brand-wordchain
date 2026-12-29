@@ -1,5 +1,5 @@
 // 브랜드 말잇기 game engine — pure ES module (runs in Node tests and the browser).
-// Single mode: 삼지선다 끝말잇기 — 1 real GenRank brand + 2 fake "짝푸" typos per turn.
+// Single mode: 삼지선다 끝말잇기 — 1 real GenRank brand + 2 fake "짝퉁" typos per turn.
 // Dataset: public/data/brands.json (weekly GenRank.com snapshot).
 
 import {
@@ -180,7 +180,7 @@ export function createEngine(brandList, options = {}) {
 
   /**
    * One 삼지선다 turn for the target syllable:
-   * 1 real unused brand (familiarity-weighted) + 2 funny 짝푸 fakes from fakes.js,
+   * 1 real unused brand (familiarity-weighted) + 2 funny 짝퉁 fakes from fakes.js,
    * deterministically shuffled with the seeded rng.
    */
   function buildTurn(prevLast, { used = new Set(), dueum = defaultDueum, rng = Math.random } = {}) {
