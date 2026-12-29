@@ -1,21 +1,44 @@
 import './styles.css';
-import { createEngine, formatNumber } from './engine.js';
+import { createEngine, formatNumber, rankDelta } from './engine.js';
 import { CURATED_COUNT } from './fakes.js';
-import { esc, icon } from './ui/dom.js';
+import { esc, icon, linkAttrs } from './ui/dom.js';
 import { mountGame } from './ui/chain.js';
+import { computeWeeklyInsights } from './insights.js';
+import {
+  COLLECTION_KEY,
+  collectionSummary,
+  parseCollection,
+  recordResult,
+} from './collection.js';
+import {
+  DAILY_STORAGE_KEY,
+  applyDailyResult,
+  createEmptyDailyRecord,
+  parseDailyRecord,
+} from './daily.js';
+import { createCollectionView, brandHref } from './ui/collection.js';
+import { createInsightsView } from './ui/insights.js';
 
 const appEl = document.getElementById('app');
 
 const DUEUM_KEY = 'bw:dueum';
 const GENRANK_URL = 'https://www.genrank.com/ko-kr';
 const API_DOCS_URL = 'https://www.genrank.com/data/api';
+const TABS = ['play', 'daily', 'collection', 'data'];
 
 let dataset = null;
 let engine = null;
+let insights = null;
 let dueumOn = readStoredBool(DUEUM_KEY, true);
 let modalOpen = false;
 let lastFocusedBeforeModal = null;
 let gameCtrl = null;
+let dailyCtrl = null;
+let collectionView = null;
+let insightsView = null;
+let currentTab = 'play';
+let collection = parseCollection(null);
+let dailyRecord = createEmptyDailyRecord();
 
 function readStoredBool(key, fallback) {
   try {
@@ -28,6 +51,35 @@ function readStoredBool(key, fallback) {
   }
 }
 
+function readRaw(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeRaw(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // storage unavailable (private mode / quota) — keep in-memory state
+  }
+}
+
+function loadLocalState() {
+  collection = parseCollection(readRaw(COLLECTION_KEY));
+  dailyRecord = parseDailyRecord(readRaw(DAILY_STORAGE_KEY));
+}
+
+function saveCollection() {
+  writeRaw(COLLECTION_KEY, JSON.stringify(collection));
+}
+
+function saveDaily() {
+  writeRaw(DAILY_STORAGE_KEY, JSON.stringify(dailyRecord));
+}
+
 function readBest(key) {
   try {
     const raw = localStorage.getItem(key);
@@ -38,22 +90,48 @@ function readBest(key) {
 }
 
 const app = {
+  snapshot: { weekStart: '', weekLabel: '', sourceUrl: GENRANK_URL },
   get dueum() {
     return dueumOn;
   },
   setDueum(value) {
     dueumOn = Boolean(value);
-    try {
-      localStorage.setItem(DUEUM_KEY, dueumOn ? '1' : '0');
-    } catch {
-      // storage unavailable — keep in-memory value
-    }
+    writeRaw(DUEUM_KEY, dueumOn ? '1' : '0');
   },
   openInfo() {
     openInfoModal();
   },
   onRecord() {
     renderSide();
+  },
+  onResolve({ brand, correct, timedOut, deadEnd }) {
+    collection = recordResult(collection, brand, {
+      correct,
+      timedOut,
+      deadEnd,
+      at: new Date().toISOString(),
+    });
+    saveCollection();
+    updateCollectionBadge();
+    renderSide();
+  },
+  onDailyComplete({ dateKey, correct, total, score, pattern }) {
+    dailyRecord = applyDailyResult(dailyRecord, dateKey, { correct, total, score, pattern });
+    saveDaily();
+    return dailyRecord;
+  },
+  getDailyRecord() {
+    return dailyRecord;
+  },
+  getCollection() {
+    return collection;
+  },
+  switchTab(tab) {
+    switchTab(tab);
+  },
+  requestInfinite() {
+    switchTab('play');
+    if (gameCtrl) gameCtrl.newGame();
   },
 };
 
@@ -75,14 +153,28 @@ function renderBoot() {
 
 function renderBootError(error) {
   appEl.innerHTML = `
-    <div class="boot">
+    <div class="boot" role="alert">
       ${logoMark(52)}
       <p class="boot__title">데이터를 불러오지 못했어요</p>
-      <p class="boot__msg">${esc(error?.message || '알 수 없는 오류')}</p>
+      <p class="boot__msg">${esc(error?.message || '알 수 없는 오류')}<br />잠시 후 다시 시도해 주세요. 문제가 계속되면 <a class="inline-link" href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">GenRank.com</a>에서 이번 주 순위를 볼 수 있어요.</p>
       <button type="button" class="primary-btn" id="boot-retry">다시 시도</button>
     </div>`;
   const retry = document.getElementById('boot-retry');
   if (retry) retry.addEventListener('click', () => boot());
+}
+
+function tabsHTML() {
+  const tabs = [
+    { id: 'play', label: '무한 도전' },
+    { id: 'daily', label: '오늘의 5문제' },
+    { id: 'collection', label: '내 도감', badge: true },
+    { id: 'data', label: '이번 주 데이터' },
+  ];
+  return `
+    <nav class="mode-tabs" role="tablist" aria-label="게임 모드">
+      ${tabs.map((t) => `
+        <button type="button" class="mode-pill ${t.id === 'play' ? 'is-active' : ''}" role="tab" id="tab-${t.id}" data-tab="${t.id}" aria-controls="panel-${t.id}" aria-selected="${t.id === 'play' ? 'true' : 'false'}" tabindex="${t.id === 'play' ? '0' : '-1'}">${t.label}${t.badge ? '<span class="pill-badge" id="tab-collection-count" hidden></span>' : ''}</button>`).join('')}
+    </nav>`;
 }
 
 function renderShell() {
@@ -95,28 +187,37 @@ function renderShell() {
           ${logoMark(32)}
           <div class="lockup__text">
             <h1>브랜드 말잇기</h1>
-            <a class="lockup__sub" href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">${esc(weekLabel)} · GenRank.com</a>
+            <a class="lockup__sub" href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">${esc(weekLabel)} · GenRank.com</a>
           </div>
         </div>
         <button type="button" class="info-btn" data-open-info>규칙</button>
       </header>
 
+      <p class="hero-intro"><strong>진짜 브랜드 1개 vs 짝퉁 2개</strong> — GenRank ${formatNumber(dataset.count)}개 브랜드 끝말잇기</p>
+      ${tabsHTML()}
+
       <main class="layout">
         <section class="game-col">
-          <div id="panel-game" class="mode-panel"></div>
+          <div id="panel-game" class="mode-panel" role="tabpanel" aria-labelledby="tab-play"></div>
+          <div id="panel-daily" class="mode-panel" role="tabpanel" aria-labelledby="tab-daily" hidden></div>
+          <div id="panel-collection" class="mode-panel" role="tabpanel" aria-labelledby="tab-collection" hidden></div>
+          <div id="panel-data" class="mode-panel" role="tabpanel" aria-labelledby="tab-data" hidden></div>
         </section>
         <aside class="side-col" id="side-col" aria-label="이번 주 데이터"></aside>
       </main>
 
       <footer class="site-footer">
-        <p class="site-footer__source">데이터 출처: <a href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국어 인덱스 · ${esc(weekStart)} 주간)</p>
-        <p class="site-footer__fine">브랜드 이름·카테고리·순위·점수는 GenRank.com 주간 인덱스 스냅샷(${esc(weekLabel)}) 기준입니다. 모든 브랜드 카드는 GenRank.com의 실제 페이지로 연결됩니다. · GenRank.com Dev Contest 2027 출품작</p>
+        <p class="site-footer__source">데이터 출처: <a href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국어 인덱스 · ${esc(weekStart)} / ${esc(weekLabel)})</p>
+        <p class="site-footer__fine">브랜드 이름·카테고리·순위·점수는 GenRank.com 주간 인덱스 스냅샷(${esc(weekLabel)}) 기준입니다. 모든 브랜드 카드는 GenRank.com의 실제 페이지로 연결됩니다. · 브랜드별 도감 페이지 /b/{브랜드} · GenRank.com Dev Contest 2027 출품작 · AI 도구 사용 범위는 규칙에서 확인할 수 있어요.</p>
       </footer>
     </div>
     <div id="modal-root"></div>
     <div id="toast-root" aria-live="polite"></div>`;
 
+  collectionView = createCollectionView(document.getElementById('panel-collection'), engine, app);
+  insightsView = createInsightsView(document.getElementById('panel-data'), dataset, insights, engine, app);
   renderSide();
+  updateCollectionBadge();
 }
 
 function renderSide() {
@@ -124,10 +225,14 @@ function renderSide() {
   if (!el || !dataset) return;
   const s = dataset.stats;
   const chainBest = readBest('bw:chainBest');
+  const colSummary = collectionSummary(collection, engine.count);
   const bestRows = [];
   if (chainBest && chainBest.score) {
     const chained = chainBest.chained ?? chainBest.moves ?? 0;
     bestRows.push(`<li><span>끝말잇기 최고</span><strong>${formatNumber(chainBest.score)}점 <small>${esc(chained)}개${chainBest.maxCombo ? ` · ${esc(chainBest.maxCombo)}콤보` : ''}</small></strong></li>`);
+  }
+  if (colSummary.seen > 0) {
+    bestRows.push(`<li><span>내 도감</span><strong>${formatNumber(colSummary.seen)} / ${formatNumber(colSummary.total)} <small>${colSummary.pct}%</small></strong></li>`);
   }
   el.innerHTML = `
     <section class="side-card">
@@ -144,14 +249,38 @@ function renderSide() {
     </section>
     ${bestRows.length ? `
     <section class="side-card side-card--best">
-      <p class="eyebrow">내 최고 기록</p>
+      <p class="eyebrow">내 기록</p>
       <ul class="best-list">${bestRows.join('')}</ul>
     </section>` : ''}
+    <section class="side-card side-card--risers">
+      <p class="eyebrow">이번 주 순위 상승 TOP 3</p>
+      <ul class="best-list">
+        ${insights.risers.slice(0, 3).map((r) => `
+          <li>
+            <span><a class="side-brand" href="${brandHref(r.slug)}">${esc(r.name)}</a></span>
+            <strong class="delta delta--up">▲${formatNumber(r.delta)}</strong>
+          </li>`).join('')}
+      </ul>
+      <button type="button" class="inline-link" data-open-data>이번 주 데이터 전체 보기 →</button>
+    </section>
     <section class="side-card side-card--quiet">
       <p class="eyebrow">두음법칙</p>
       <p>‘리·로·녀’처럼 첫소리가 ㄹ·ㄴ인 브랜드는 ‘이·노·여’로 바꿔 이어도 인정해요. 게임 아래 스위치로 끄고 켤 수 있어요.</p>
       <button type="button" class="inline-link" data-open-info>규칙 전체 보기</button>
     </section>`;
+}
+
+function updateCollectionBadge() {
+  const badge = document.getElementById('tab-collection-count');
+  if (!badge || !engine) return;
+  const summary = collectionSummary(collection, engine.count);
+  if (summary.seen > 0) {
+    badge.hidden = false;
+    badge.textContent = `${summary.seen}`;
+  } else {
+    badge.hidden = true;
+    badge.textContent = '';
+  }
 }
 
 function mountController() {
@@ -161,8 +290,66 @@ function mountController() {
   return gameCtrl;
 }
 
+// ---- tabs -----------------------------------------------------------------
+
+function switchTab(tab, { updateHash = true } = {}) {
+  if (!TABS.includes(tab)) tab = 'play';
+  currentTab = tab;
+  document.querySelectorAll('.mode-pill[data-tab]').forEach((btn) => {
+    const on = btn.getAttribute('data-tab') === tab;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
+  });
+  const panels = {
+    play: document.getElementById('panel-game'),
+    daily: document.getElementById('panel-daily'),
+    collection: document.getElementById('panel-collection'),
+    data: document.getElementById('panel-data'),
+  };
+  for (const [key, el] of Object.entries(panels)) {
+    if (el) el.hidden = key !== tab;
+  }
+
+  if (tab === 'play') {
+    if (dailyCtrl) dailyCtrl.setActive(false);
+    if (gameCtrl) gameCtrl.setActive(true);
+  } else if (tab === 'daily') {
+    if (gameCtrl) gameCtrl.setActive(false);
+    if (!dailyCtrl) {
+      dailyCtrl = mountGame(panels.daily, engine, app, { autoStart: false, idPrefix: 'daily-' });
+      dailyCtrl.openDaily();
+    }
+    dailyCtrl.setActive(true);
+  } else if (tab === 'collection') {
+    if (gameCtrl) gameCtrl.setActive(false);
+    if (dailyCtrl) dailyCtrl.setActive(false);
+    if (collectionView) collectionView.render();
+  } else if (tab === 'data') {
+    if (gameCtrl) gameCtrl.setActive(false);
+    if (dailyCtrl) dailyCtrl.setActive(false);
+    if (insightsView) insightsView.render();
+  }
+
+  updateCollectionBadge();
+  if (updateHash) {
+    try {
+      if (tab === 'play') {
+        history.replaceState(null, '', `${location.pathname}${location.search}`);
+      } else {
+        history.replaceState(null, '', `#${tab}`);
+      }
+    } catch {
+      // history API unavailable — tabs still work
+    }
+  }
+  window.scrollTo(0, 0);
+}
+
 function updateActiveController() {
-  if (gameCtrl) gameCtrl.setActive(!document.hidden);
+  const visible = !document.hidden;
+  if (gameCtrl) gameCtrl.setActive(visible && currentTab === 'play');
+  if (dailyCtrl) dailyCtrl.setActive(visible && currentTab === 'daily');
 }
 
 // ---- info modal -----------------------------------------------------------
@@ -193,6 +380,15 @@ function infoModalHTML() {
             </ul>
           </section>
           <section class="info-section">
+            <h3>새 기능 <span class="info-tag">오늘의 5문제 · 내 도감 · 이번 주 데이터</span></h3>
+            <ul class="info-list">
+              <li><b>오늘의 5문제</b>: KST 날짜로 정해지는 5문제 데일리 스프린트. 하루 한 번 풀면 <b>연속 도전 일수</b>가 쌓이고, 결과를 <code>🟩🟥</code> 이모지 그리드로 공유할 수 있어요. 다음 날 자정(KST)까지 남은 시간이 카운트다운으로 보입니다.</li>
+              <li><b>내 브랜드 도감</b>: 플레이하며 만난 진짜 브랜드를 이 기기(localStorage)에 기록합니다. 맞히면 마스터, 틀리면 속음, 끝 글자로 이을 브랜드가 없으면 한방으로 모아요. 카드를 누르면 브랜드별 도감 페이지(<code>/b/브랜드</code>)로 이동합니다.</li>
+              <li><b>이번 주 데이터</b>: 이번 주 스냅샷에서 계산한 순위 상승 TOP 5, 가장 많이 끝나는/시작하는 글자 허브, 카테고리 분포를 보여 주고, 1,320개 브랜드를 바로 검색할 수 있어요.</li>
+              <li><b>결과 화면</b>: 한 판이 끝나면 <b>틀린 브랜드 다시 도전</b>, <b>약한 카테고리 집중 도전</b>, <b>오늘의 5문제</b>로 바로 이어 갈 수 있고, 이번 판에 나온 브랜드로 발견한 실제 데이터(최고 상승·한방·최다 카테고리·이어 치기 후보)를 숫자와 링크로 확인할 수 있어요.</li>
+            </ul>
+          </section>
+          <section class="info-section">
             <h3>이번 주 스냅샷 <span class="info-tag">${esc(dataset.weekLabel)}</span></h3>
             <p>GenRank.com API v2에서 <code>language=ko</code> · <code>weekStart=${esc(dataset.weekStart)}</code> 기준으로 28개 카테고리의 주간 상위 100위와 카테고리 리더를 모았습니다. 소비재·서비스·소프트웨어·조직·식당 카테고리만 남기고, 주간 점수 ${esc(minScore)}점 이상인 순수 한글 이름 ${formatNumber(dataset.count)}개를 게임 데이터로 정리했습니다.</p>
             <ul class="info-stats">
@@ -204,8 +400,9 @@ function infoModalHTML() {
             <p>스냅샷은 매주 월요일 09:00 KST에 GitHub Actions가 다시 받아 갱신합니다. GenRank API 키는 GitHub 저장소 Secrets(<code>GENRANK_API_KEY</code>)에만 저장되고, 브라우저에는 브랜드 이름·순위 같은 공개 데이터만 내려갑니다.</p>
           </section>
           <section class="info-section">
-            <h3>출처 &amp; 대회</h3>
+            <h3>출처 · AI 도구 사용 범위 · 대회</h3>
             <p>브랜드 이름·카테고리·순위·점수는 <a href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">GenRank.com</a> 주간 인덱스에서 가져왔습니다. 모든 브랜드 카드는 GenRank.com의 실제 브랜드 페이지로 연결됩니다.</p>
+            <p><b>AI 도구 사용 범위</b>: 코드 작성·리팩터링·테스트·문서 초안에 AI 코딩 어시스턴트의 도움을 받았고, 게임 규칙·점수·UX·짝퉁 사전 ${formatNumber(CURATED_COUNT)}개의 큐레이션과 최종 검수는 사람이 직접 했습니다. 데모 영상 내레이션은 AI TTS로 합성했습니다.</p>
             <p>GenRank.com Dev Contest 2027 출품작 · 마감 2027-01-11 23:59 KST · 결과 발표 2027-01-19.</p>
             <p><a class="inline-link" href="${API_DOCS_URL}" target="_blank" rel="noopener noreferrer">GenRank API v2 문서 보기 <span aria-hidden="true">↗</span></a></p>
           </section>
@@ -223,6 +420,7 @@ function openInfoModal() {
   modalOpen = true;
   document.body.classList.add('modal-open');
   if (gameCtrl) gameCtrl.setActive(false);
+  if (dailyCtrl) dailyCtrl.setActive(false);
   const modal = root.querySelector('.modal');
   if (modal) modal.focus({ preventScroll: true });
 }
@@ -233,7 +431,7 @@ function closeInfoModal() {
   if (root) root.innerHTML = '';
   modalOpen = false;
   document.body.classList.remove('modal-open');
-  if (gameCtrl) gameCtrl.setActive(!document.hidden);
+  updateActiveController();
   if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function') {
     lastFocusedBeforeModal.focus({ preventScroll: true });
   }
@@ -243,6 +441,15 @@ function closeInfoModal() {
 // ---- global listeners ------------------------------------------------------
 
 document.addEventListener('click', (event) => {
+  const tabBtn = event.target.closest('.mode-pill[data-tab]');
+  if (tabBtn) {
+    switchTab(tabBtn.getAttribute('data-tab'));
+    return;
+  }
+  if (event.target.closest('[data-open-data]')) {
+    switchTab('data');
+    return;
+  }
   if (event.target.closest('[data-open-info]')) {
     openInfoModal();
     return;
@@ -258,10 +465,26 @@ document.addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && modalOpen) {
     closeInfoModal();
+    return;
+  }
+  const tabBtn = event.target.closest && event.target.closest('.mode-pill[data-tab]');
+  if (tabBtn && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+    event.preventDefault();
+    const idx = TABS.indexOf(currentTab);
+    const next = TABS[(idx + (event.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+    switchTab(next);
+    const nextBtn = document.querySelector(`.mode-pill[data-tab="${next}"]`);
+    if (nextBtn) nextBtn.focus();
   }
 });
 
 document.addEventListener('visibilitychange', updateActiveController);
+window.addEventListener('hashchange', () => {
+  if (!engine) return;
+  const h = (location.hash || '').replace('#', '');
+  if (['daily', 'collection', 'data'].includes(h)) switchTab(h, { updateHash: false });
+  else if (!h) switchTab('play', { updateHash: false });
+});
 
 // ---- boot -----------------------------------------------------------------
 
@@ -273,9 +496,19 @@ async function boot() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     dataset = await res.json();
     engine = createEngine(dataset.brands);
+    insights = computeWeeklyInsights(dataset);
+    app.snapshot = {
+      weekStart: dataset.weekStart || '',
+      weekLabel: dataset.weekLabel || '',
+      sourceUrl: dataset.sourceUrl || GENRANK_URL,
+    };
+    loadLocalState();
     renderShell();
     mountController();
     updateActiveController();
+    const hash = (location.hash || '').replace('#', '');
+    if (['daily', 'collection', 'data'].includes(hash)) switchTab(hash, { updateHash: false });
+    else switchTab('play', { updateHash: false });
   } catch (error) {
     renderBootError(error);
   }

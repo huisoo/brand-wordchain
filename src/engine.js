@@ -204,6 +204,26 @@ export function createEngine(brandList, options = {}) {
     return { syllable: prevLast, real, fakes, choices, deadEnd };
   }
 
+  /**
+   * Standalone 삼지선다 turn around one specific real brand (used by 오늘의 5문제
+   * and 집중 도전). The prompt syllable is the brand's own first syllable.
+   */
+  function buildTurnForBrand(brand, { rng = Math.random } = {}) {
+    if (!brand || !brand.name) return null;
+    const fakes = buildFakeChoices(brand.name, { allNames });
+    if (fakes.length < 2) return null;
+    const items = [
+      { name: brand.name, isReal: true, brand },
+      { name: fakes[0], isReal: false, brand: null },
+      { name: fakes[1], isReal: false, brand: null },
+    ];
+    const choices = shuffle(items, rng).map((item, index) => ({
+      ...item,
+      id: String.fromCharCode(65 + index),
+    }));
+    return { syllable: brand.name[0], real: brand, fakes, choices, deadEnd: false, standalone: true };
+  }
+
   function scoreCorrect({ brand, combo = 1, remainingSec = 0 }) {
     const base = 10;
     const rank = brand.rank ?? 100;
@@ -233,6 +253,7 @@ export function createEngine(brandList, options = {}) {
     isSameSyllableStart,
     pickStartBrand,
     buildTurn,
+    buildTurnForBrand,
     scoreCorrect,
   };
 }
@@ -249,11 +270,15 @@ export function createSession(engine, {
   dueum = true,
   maxHearts = MAX_HEARTS,
   turnSeconds = TURN_SECONDS,
+  mode = 'infinite',
+  queue = null,
 } = {}) {
   const rng = createRng(seed);
   let dueumOn = Boolean(dueum);
+  const queueMode = mode === 'daily' || mode === 'drill';
 
   const state = {
+    mode,
     status: 'playing', // 'playing' | 'over'
     phase: 'choosing', // 'choosing' | 'revealed' | 'over'
     score: 0,
@@ -272,7 +297,11 @@ export function createSession(engine, {
     history: [], // one row per answered turn
     turn: null,
     reveal: null,
+    queuePos: 0,
+    queueTotal: 0,
   };
+
+  let queueBrands = [];
 
   function pushFreshSeed(role = 'bonus') {
     const fresh = engine.pickStartBrand({ rng, used: state.used, dueum: dueumOn });
@@ -303,11 +332,52 @@ export function createSession(engine, {
     if (!turn) state.status = 'over';
   }
 
-  // Opening brand.
-  const startBrand = engine.pickStartBrand({ rng, used: state.used, dueum: dueumOn });
-  state.used.add(startBrand.name);
-  state.chain.push({ brand: startBrand, role: 'start', points: 0, bonus: 0, deadEnd: false });
-  startTurn();
+  function startQueueTurn() {
+    const brand = queueBrands[state.queuePos];
+    if (!brand) {
+      state.status = 'over';
+      state.phase = 'over';
+      state.turn = null;
+      state.reveal = null;
+      return;
+    }
+    const turn = engine.buildTurnForBrand(brand, { rng, dueum: dueumOn });
+    if (!turn) {
+      state.status = 'over';
+      state.phase = 'over';
+      state.turn = null;
+      state.reveal = null;
+      return;
+    }
+    state.turn = turn;
+    state.phase = 'choosing';
+    state.reveal = null;
+  }
+
+  if (queueMode) {
+    // Daily / drill: play a fixed queue of standalone brands in order.
+    const seenQ = new Set();
+    queueBrands = (Array.isArray(queue) ? queue : [])
+      .map((item) => (typeof item === 'string' ? engine.getBrand(item) : item))
+      .filter((b) => {
+        if (!b || seenQ.has(b.name)) return false;
+        seenQ.add(b.name);
+        return true;
+      });
+    state.queueTotal = queueBrands.length;
+    if (queueBrands.length === 0) {
+      state.status = 'over';
+      state.phase = 'over';
+    } else {
+      startQueueTurn();
+    }
+  } else {
+    // Opening brand.
+    const startBrand = engine.pickStartBrand({ rng, used: state.used, dueum: dueumOn });
+    state.used.add(startBrand.name);
+    state.chain.push({ brand: startBrand, role: 'start', points: 0, bonus: 0, deadEnd: false });
+    startTurn();
+  }
 
   function resolve({ choiceIndex = null, timedOut = false, remainingSec = 0 } = {}) {
     if (state.status !== 'playing' || state.phase !== 'choosing' || !state.turn) return null;
@@ -318,6 +388,56 @@ export function createSession(engine, {
     let points = 0;
     let bonus = 0;
     state.turns += 1;
+
+    if (queueMode) {
+      if (correct) {
+        state.combo += 1;
+        state.maxCombo = Math.max(state.maxCombo, state.combo);
+        state.correct += 1;
+        const breakdown = engine.scoreCorrect({ brand: real, combo: state.combo, remainingSec });
+        points = breakdown.total;
+        state.score += points;
+        state.used.add(real.name);
+        state.chain.push({ brand: real, role: 'player', points, bonus: 0, deadEnd: false });
+      } else {
+        state.combo = 0;
+        if (timedOut) state.timeouts += 1;
+        else state.wrong += 1;
+        state.used.add(real.name);
+        state.chain.push({ brand: real, role: 'missed', points: 0, bonus: 0, deadEnd: false });
+      }
+      const isLast = state.queuePos + 1 >= state.queueTotal;
+      const reveal = {
+        correct,
+        timedOut: Boolean(timedOut),
+        real,
+        pickedName: chosen ? chosen.name : null,
+        pickedIndex: choiceIndex,
+        fakes: turn.fakes,
+        choices: turn.choices,
+        deadEnd: false,
+        points,
+        bonus: 0,
+        heartsLeft: state.hearts,
+        gameOver: isLast,
+        lastQuestion: isLast,
+        progress: { index: state.queuePos + 1, total: state.queueTotal },
+      };
+      state.reveal = reveal;
+      state.history.push({
+        real,
+        pickedName: reveal.pickedName,
+        fakeNames: turn.fakes,
+        correct,
+        timedOut: Boolean(timedOut),
+        deadEnd: false,
+        points,
+        bonus: 0,
+        heartsLeft: state.hearts,
+      });
+      state.phase = 'revealed';
+      return reveal;
+    }
 
     if (correct) {
       state.combo += 1;
@@ -385,10 +505,21 @@ export function createSession(engine, {
     return resolve({ timedOut: true, remainingSec: 0 });
   }
 
-  /** Leave the reveal beat and start the next turn (or end the game at 0 hearts). */
+  /** Leave the reveal beat and start the next turn (or end the game at 0 hearts / end of queue). */
   function advance() {
     if (state.status === 'over') return state.status;
     if (state.phase !== 'revealed') return state.phase;
+    if (queueMode) {
+      if (state.queuePos + 1 >= state.queueTotal) {
+        state.status = 'over';
+        state.phase = 'over';
+        state.turn = null;
+        return state.status;
+      }
+      state.queuePos += 1;
+      startQueueTurn();
+      return state.phase;
+    }
     if (state.hearts <= 0) {
       state.status = 'over';
       state.phase = 'over';

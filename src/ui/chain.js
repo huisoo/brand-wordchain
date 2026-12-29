@@ -1,4 +1,5 @@
-// 브랜드 말잇기 — 삼지선다 끝말잇기 view controller (the one and only mode).
+// 브랜드 말잇기 — 삼지선다 끝말잇기 view controller.
+// Modes: 무한 도전 (infinite) · 오늘의 5문제 (daily) · 집중 도전 (drill: 틀린 브랜드 / 약한 카테고리).
 
 import {
   TURN_SECONDS,
@@ -15,14 +16,36 @@ import {
   roParticle,
   linkAttrs,
 } from './dom.js';
+import { deriveRunInsights, pickCategoryBrands } from '../insights.js';
+import {
+  DAILY_COUNT,
+  createEmptyDailyRecord,
+  dailyEmojiPattern,
+  dailySeed,
+  dailyShareText,
+  formatCountdown,
+  isDailyDone,
+  kstDateKey,
+  msUntilNextKstMidnight,
+  pickDailyBrands,
+} from '../daily.js';
+import { brandHref } from './collection.js';
 
 const BEST_KEY = 'bw:chainBest';
 const ADVANCE_CORRECT_MS = 900;
 const ADVANCE_DEADEND_MS = 1500;
 
-export function mountGame(root, engine, app) {
+export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' } = {}) {
+  const pid = (name) => `${idPrefix}${name}`;
   let session = null;
+  let currentMode = 'infinite'; // 'infinite' | 'daily' | 'drill'
+  let drillMeta = null; // { kind, title, category, names }
+  let dailyDate = null;
+  let dailyDoneVisible = false;
+  let dailyDoneRecord = null;
+  let dailyRecordResult = null;
   let timerHandle = null;
+  let countdownHandle = null;
   let pendingAdvance = null;
   let active = true;
   let remaining = TURN_SECONDS;
@@ -52,6 +75,12 @@ export function mountGame(root, engine, app) {
   function newGame() {
     clearPendingAdvance();
     stopTimer();
+    stopCountdown();
+    currentMode = 'infinite';
+    drillMeta = null;
+    dailyDate = null;
+    dailyDoneVisible = false;
+    dailyDoneRecord = null;
     const seed = `${Date.now()}-${Math.random()}`;
     session = createSession(engine, {
       seed,
@@ -64,6 +93,84 @@ export function mountGame(root, engine, app) {
     isRecord = false;
     render();
     if (active) startTimer();
+  }
+
+  function startDaily(dateKey = kstDateKey()) {
+    clearPendingAdvance();
+    stopTimer();
+    stopCountdown();
+    currentMode = 'daily';
+    drillMeta = null;
+    dailyDate = dateKey;
+    dailyDoneVisible = false;
+    dailyDoneRecord = null;
+    dailyRecordResult = null;
+    const names = pickDailyBrands(engine, dailyDate, DAILY_COUNT).map((b) => b.name);
+    session = createSession(engine, {
+      seed: dailySeed(dailyDate),
+      dueum: app.dueum,
+      maxHearts: MAX_HEARTS,
+      turnSeconds: TURN_SECONDS,
+      mode: 'daily',
+      queue: names,
+    });
+    remaining = TURN_SECONDS;
+    best = readBest();
+    isRecord = false;
+    render();
+    if (active) startTimer();
+  }
+
+  function startDrill(names, meta = {}) {
+    clearPendingAdvance();
+    stopTimer();
+    stopCountdown();
+    const valid = (Array.isArray(names) ? names : [])
+      .map((n) => (typeof n === 'string' ? n : n?.name))
+      .filter((n) => n && engine.getBrand(n));
+    if (valid.length === 0) {
+      newGame();
+      return;
+    }
+    const unique = [...new Set(valid)].slice(0, 8);
+    currentMode = 'drill';
+    drillMeta = { ...meta, names: unique };
+    dailyDate = null;
+    dailyDoneVisible = false;
+    dailyDoneRecord = null;
+    dailyRecordResult = null;
+    session = createSession(engine, {
+      seed: `drill-${Date.now()}-${Math.random()}`,
+      dueum: app.dueum,
+      maxHearts: MAX_HEARTS,
+      turnSeconds: TURN_SECONDS,
+      mode: 'drill',
+      queue: unique,
+    });
+    remaining = TURN_SECONDS;
+    best = readBest();
+    isRecord = false;
+    render();
+    if (active) startTimer();
+  }
+
+  /** Called when the 오늘의 5문제 tab opens. Shows today's completed card if already done. */
+  function openDaily(dateKey = kstDateKey()) {
+    const record = typeof app.getDailyRecord === 'function' ? app.getDailyRecord() : createEmptyDailyRecord();
+    if (isDailyDone(record, dateKey)) {
+      clearPendingAdvance();
+      stopTimer();
+      stopCountdown();
+      currentMode = 'daily';
+      dailyDate = dateKey;
+      session = null;
+      dailyDoneVisible = true;
+      dailyDoneRecord = record;
+      renderDailyDone(record);
+      if (active) startCountdownTicker();
+      return;
+    }
+    startDaily(dateKey);
   }
 
   function clearPendingAdvance() {
@@ -115,12 +222,36 @@ export function mountGame(root, engine, app) {
   function syncTimerView() {
     if (!session) return;
     const secs = Math.max(0, Math.ceil(remaining));
-    const timeEl = root.querySelector('#game-time');
+    const timeEl = root.querySelector(`#${pid('game-time')}`);
     if (timeEl) timeEl.innerHTML = `${secs}<small>초</small>`;
-    const fill = root.querySelector('#game-timer-fill');
+    const fill = root.querySelector(`#${pid('game-timer-fill')}`);
     if (fill) fill.style.width = `${Math.max(0, Math.min(100, (remaining / TURN_SECONDS) * 100))}%`;
     const hud = root.querySelector('.hud');
     if (hud) hud.classList.toggle('is-urgent', session.state.phase === 'choosing' && remaining <= 5);
+  }
+
+  // ---- daily countdown ---------------------------------------------------
+
+  function stopCountdown() {
+    if (countdownHandle) {
+      clearInterval(countdownHandle);
+      countdownHandle = null;
+    }
+  }
+
+  function syncCountdownView() {
+    const els = root.querySelectorAll('[data-daily-countdown]');
+    if (!els.length) return;
+    const text = formatCountdown(msUntilNextKstMidnight());
+    els.forEach((el) => {
+      el.textContent = text;
+    });
+  }
+
+  function startCountdownTicker() {
+    stopCountdown();
+    syncCountdownView();
+    countdownHandle = window.setInterval(syncCountdownView, 1000);
   }
 
   // ---- game flow ---------------------------------------------------------
@@ -148,6 +279,16 @@ export function mountGame(root, engine, app) {
   }
 
   function afterReveal(reveal) {
+    if (typeof app.onResolve === 'function') {
+      app.onResolve({
+        brand: reveal.real,
+        correct: reveal.correct,
+        timedOut: reveal.timedOut,
+        deadEnd: reveal.deadEnd,
+        mode: currentMode,
+        dateKey: currentMode === 'daily' ? dailyDate : null,
+      });
+    }
     render({ focus: !reveal.correct });
     if (reveal.correct) {
       if (active) scheduleAdvance(reveal.deadEnd ? ADVANCE_DEADEND_MS : ADVANCE_CORRECT_MS);
@@ -180,32 +321,46 @@ export function mountGame(root, engine, app) {
     stopTimer();
     clearPendingAdvance();
     const st = session.state;
-    const prevBest = readBest();
-    isRecord = st.score > 0 && (!prevBest || st.score > (prevBest.score || 0));
-    if (isRecord) {
-      writeBest({
-        score: st.score,
-        chained: st.correct,
-        maxCombo: st.maxCombo,
-        accuracy: session.accuracy(),
-        at: new Date().toISOString(),
-      });
-      if (typeof app.onRecord === 'function') app.onRecord();
+    if (currentMode === 'infinite') {
+      const prevBest = readBest();
+      isRecord = st.score > 0 && (!prevBest || st.score > (prevBest.score || 0));
+      if (isRecord) {
+        writeBest({
+          score: st.score,
+          chained: st.correct,
+          maxCombo: st.maxCombo,
+          accuracy: session.accuracy(),
+          at: new Date().toISOString(),
+        });
+        if (typeof app.onRecord === 'function') app.onRecord();
+      }
+      best = readBest();
+    } else if (currentMode === 'daily') {
+      const pattern = dailyEmojiPattern(st.history);
+      const result = { correct: st.correct, total: st.turns, score: st.score, pattern };
+      if (typeof app.onDailyComplete === 'function') {
+        dailyRecordResult = app.onDailyComplete({ dateKey: dailyDate, ...result });
+      }
+      isRecord = false;
+      best = readBest();
+    } else {
+      isRecord = false;
+      best = readBest();
     }
-    best = readBest();
     render();
+    if (currentMode === 'daily') startCountdownTicker();
     const panel = root.querySelector('.summary');
     if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   function toggleDueum(checked) {
     app.setDueum(checked);
-    if (session) session.setDueum(checked);
+    if (session && session.state.status === 'playing') session.setDueum(checked);
     toast(checked ? '두음법칙 켜짐 · 다음 글자부터 적용돼요.' : '두음법칙 꺼짐 · 다음 글자부터 적용돼요.');
     render();
   }
 
-  // ---- rendering ---------------------------------------------------------
+  // ---- rendering: shared fragments ----------------------------------------
 
   function heartsHTML(hearts, maxHearts) {
     let out = '';
@@ -249,14 +404,34 @@ export function mountGame(root, engine, app) {
 
   function promptHTML(turn) {
     const target = turn.syllable;
+    const st = session.state;
+    let eyebrow = '삼지선다 · 진짜는 1개';
+    if (currentMode === 'daily') eyebrow = `오늘의 5문제 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
+    else if (currentMode === 'drill') eyebrow = `집중 도전 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
     return `
       <div class="chain-prompt">
         <div class="syllable-tile" aria-hidden="true">${esc(target)}</div>
         <div class="prompt-copy">
-          <p class="eyebrow">삼지선다 · 진짜는 1개</p>
+          <p class="eyebrow">${esc(eyebrow)}</p>
           <p class="prompt-q"><strong>‘${esc(target)}’</strong>${roParticle(target)} 시작하는 진짜 브랜드는?</p>
         </div>
       </div>`;
+  }
+
+  function modeContextHTML() {
+    const st = session.state;
+    const qn = Math.min(st.queueTotal, st.turns + (st.phase === 'choosing' ? 1 : 0));
+    if (currentMode === 'daily') {
+      return `<div class="mode-context"><span class="mode-context__pill">오늘의 5문제</span><span class="mode-context__text">${esc(dailyDate)} KST · ${qn}/${st.queueTotal}번째</span></div>`;
+    }
+    if (currentMode === 'drill') {
+      const label = drillMeta?.title || '집중 도전';
+      const sub = drillMeta?.category
+        ? `‘${esc(drillMeta.category)}’ 브랜드만`
+        : drillMeta?.kind === 'missed' ? '방금 틀린 브랜드 다시 보기' : '';
+      return `<div class="mode-context"><span class="mode-context__pill mode-context__pill--drill">${esc(label)}</span><span class="mode-context__text">${qn}/${st.queueTotal}${sub ? ` · ${sub}` : ''}</span></div>`;
+    }
+    return '';
   }
 
   function choicesHTML(turn, reveal) {
@@ -331,20 +506,25 @@ export function mountGame(root, engine, app) {
     const badge = reveal.timedOut ? '시간 초과 · 하트 -1' : '짝퉁에 속았어요 · 하트 -1';
     const title = `진짜는 ‘${esc(reveal.real.name)}’!`;
     const desc = reveal.timedOut
-      ? `15초 안에 고르지 못했어요. 진짜 ‘${esc(reveal.real.name)}’의 끝 글자로 이어서 계속해요.`
-      : `‘${esc(reveal.pickedName)}’은(는) 짝퉁이었어요. 진짜 ‘${esc(reveal.real.name)}’의 끝 글자로 이어서 계속해요.`;
+      ? `15초 안에 고르지 못했어요. 진짜 ‘${esc(reveal.real.name)}’${currentMode === 'infinite' ? '의 끝 글자로 이어서 계속해요' : '을 확인하고 다음 문제로 넘어가요'}.`
+      : `‘${esc(reveal.pickedName)}’은(는) 짝퉁이었어요. 진짜 ‘${esc(reveal.real.name)}’${currentMode === 'infinite' ? '의 끝 글자로 이어서 계속해요' : '을 확인하고 다음 문제로 넘어가요'}.`;
     const next = reveal.gameOver ? '결과 보기' : '계속하기';
+    let roundLine;
+    if (currentMode === 'infinite') {
+      roundLine = `<strong>하트 ${reveal.heartsLeft}/${session.state.maxHearts}</strong><span>${reveal.gameOver ? '하트를 모두 잃었어요. 결과를 확인해 보세요.' : '다음 문제에서 콤보를 다시 쌓아 보세요.'}</span>`;
+    } else {
+      roundLine = `<strong>진행 ${reveal.progress.index}/${reveal.progress.total}</strong><span>${reveal.gameOver ? '마지막 문제였어요. 결과를 확인해 보세요.' : '다음 문제에서 콤보를 다시 쌓아 보세요.'}</span>`;
+    }
     return `
       <div class="reveal-panel is-miss">
         <div class="reveal-head">
-          <span class="result-badge result-badge--miss">${badge}</span>
+          <span class="result-badge result-badge--miss">${currentMode === 'infinite' ? badge : reveal.timedOut ? '시간 초과' : '짝퉁에 속았어요'}</span>
           <h3 class="reveal-title">${title}</h3>
           <p class="reveal-desc">${desc}</p>
         </div>
         ${brandCardHTML(reveal.real, engine, { label: '진짜 브랜드', tone: 'miss' })}
         <div class="round-points is-zero">
-          <strong>하트 ${reveal.heartsLeft}/${session.state.maxHearts}</strong>
-          <span>${reveal.gameOver ? '하트를 모두 잃었어요. 결과를 확인해 보세요.' : '다음 문제에서 콤보를 다시 쌓아 보세요.'}</span>
+          ${roundLine}
         </div>
         <button type="button" class="primary-btn primary-btn--wide" data-action="advance">${next} <span aria-hidden="true">→</span></button>
       </div>`;
@@ -354,34 +534,29 @@ export function mountGame(root, engine, app) {
     const st = session.state;
     const turn = st.turn;
     const reveal = st.phase === 'revealed' ? st.reveal : null;
+    const restartLabel = currentMode === 'infinite' ? '새 게임' : currentMode === 'daily' ? '처음부터' : '새로 풀기';
     return `
       <div class="play-area">
+        ${modeContextHTML()}
         ${promptHTML(turn)}
         ${choicesHTML(turn, reveal)}
         ${beatHTML(reveal)}
         ${revealPanelHTML(reveal)}
         <div class="game-options">
           <label class="switch">
-            <input type="checkbox" id="game-dueum" ${app.dueum ? 'checked' : ''} />
+            <input type="checkbox" id="${pid('game-dueum')}" ${app.dueum ? 'checked' : ''} />
             <span class="switch__track" aria-hidden="true"></span>
             <span class="switch__label">두음법칙 <em>리→이 · 로→노</em></span>
           </label>
-          <button type="button" class="text-btn" data-action="restart">새 게임</button>
+          <button type="button" class="text-btn" data-action="restart">${restartLabel}</button>
         </div>
       </div>`;
   }
 
-  function summaryHTML() {
-    const st = session.state;
-    const acc = session.accuracy();
-    const fooled = session.fooledFake();
-    const shareText = session.shareText();
-    const title = `${st.correct}개 이은 기록 · ${formatNumber(st.score)}점`;
-    const desc = fooled
-      ? `짝퉁 ‘${esc(fooled)}’에 속았어요. 다음엔 진짜를 골라 보세요!`
-      : '짝퉁에 한 번도 안 속았어요. 완벽한 눈썰미!';
-    const bestScore = best && best.score ? best.score : 0;
-    const rows = st.history.map((row) => {
+  // ---- rendering: summaries ------------------------------------------------
+
+  function reviewRowsHTML(history) {
+    return history.map((row) => {
       const iconMark = row.correct ? '✓' : row.timedOut ? '⏱' : '✕';
       const tag = row.correct
         ? (row.deadEnd ? '<span class="oneshot-badge">한방 +100</span>' : '')
@@ -400,6 +575,137 @@ export function mountGame(root, engine, app) {
           <span class="review-pts">${row.points + row.bonus > 0 ? `+${row.points + row.bonus}` : '0'}</span>
         </li>`;
     }).join('');
+  }
+
+  function runInsightsHTML(run) {
+    if (!run || !run.turns) return '';
+    const snap = app.snapshot || {};
+    const rows = [];
+
+    if (run.biggestRiser) {
+      const r = run.biggestRiser;
+      rows.push(`
+        <li class="insight-row">
+          <span class="insight-label">이번 판 최고 상승</span>
+          <div class="insight-main">
+            <a class="insight-brand" href="${brandHref(r.slug)}">${esc(r.name)}</a>
+            <span class="delta delta--up">▲${formatNumber(r.delta)}</span>
+            <span class="insight-meta">지난주 ${formatNumber(r.prev)}위 → 이번 주 ${formatNumber(r.rank)}위 · ${esc(r.catName)}</span>
+          </div>
+          <a class="insight-ext" ${linkAttrs(r.url)}>GenRank ↗</a>
+        </li>`);
+    } else if (run.biggestFaller) {
+      const f = run.biggestFaller;
+      rows.push(`
+        <li class="insight-row">
+          <span class="insight-label">이번 판 순위 변동</span>
+          <div class="insight-main">
+            <a class="insight-brand" href="${brandHref(f.slug)}">${esc(f.name)}</a>
+            <span class="delta delta--down">▼${formatNumber(Math.abs(f.delta))}</span>
+            <span class="insight-meta">지난주 ${formatNumber(f.prev)}위 → 이번 주 ${formatNumber(f.rank)}위 · ${esc(f.catName)}</span>
+          </div>
+          <a class="insight-ext" ${linkAttrs(f.url)}>GenRank ↗</a>
+        </li>`);
+    } else {
+      rows.push(`<li class="insight-row"><span class="insight-label">이번 판 순위 변동</span><div class="insight-main"><span class="insight-meta">이번 판에서 만난 브랜드 중 순위가 바뀐 브랜드는 없었어요.</span></div></li>`);
+    }
+
+    if (run.killerBrands.length) {
+      const names = run.killerBrands.slice(0, 3).map((b) => `<a class="insight-brand" href="${brandHref(b.slug)}">${esc(b.name)}</a>`).join(', ');
+      rows.push(`
+        <li class="insight-row">
+          <span class="insight-label">한방 브랜드</span>
+          <div class="insight-main">
+            <b>${run.killerBrands.length}개 발견</b>
+            <span class="insight-meta">${names}${run.killerBrands.length > 3 ? ` 외 ${run.killerBrands.length - 3}개` : ''} · 뒤로 이을 브랜드가 없어 +100점</span>
+          </div>
+          <a class="insight-ext" ${linkAttrs(run.killerBrands[0].url)}>GenRank ↗</a>
+        </li>`);
+    } else {
+      rows.push(`<li class="insight-row"><span class="insight-label">한방 브랜드</span><div class="insight-main"><span class="insight-meta">아직 못 만났어요 · 끝 글자로 이을 브랜드가 없는 브랜드가 한방이에요.</span></div></li>`);
+    }
+
+    if (run.topCategory) {
+      rows.push(`
+        <li class="insight-row">
+          <span class="insight-label">최다 카테고리</span>
+          <div class="insight-main">
+            <b>${esc(run.topCategory.catName)}</b>
+            <span class="insight-meta">${run.topCategory.count}개 · 이번 판의 ${run.topCategory.sharePct}%</span>
+          </div>
+          <a class="insight-ext" ${linkAttrs(run.topCategory.catUrl)}>GenRank ↗</a>
+        </li>`);
+    }
+
+    if (run.avgNextCount != null) {
+      const hard = run.hardestLink;
+      rows.push(`
+        <li class="insight-row">
+          <span class="insight-label">이어 치기 후보</span>
+          <div class="insight-main">
+            <b>평균 ${run.avgNextCount}개</b>
+            <span class="insight-meta">${hard ? `가장 좁은 연결: <a class="insight-brand" href="${brandHref(hard.slug)}">${esc(hard.name)}</a> 뒤 ${hard.nextCount}개` : ''}</span>
+          </div>
+          ${hard ? `<a class="insight-ext" ${linkAttrs(hard.url)}>GenRank ↗</a>` : ''}
+        </li>`);
+    }
+
+    rows.push(`
+      <li class="insight-row">
+        <span class="insight-label">평균 주간 점수</span>
+        <div class="insight-main">
+          <b>${formatNumber(run.avgScore)}점</b>
+          <span class="insight-meta">이번 판에서 만난 진짜 브랜드 ${run.metCount}개 기준</span>
+        </div>
+      </li>`);
+
+    return `
+      <section class="run-insights" aria-labelledby="${pid('run-insights-title')}">
+        <div class="run-insights__head">
+          <p class="eyebrow">이번 판에서 발견한 GenRank 데이터</p>
+          <h3 id="${pid('run-insights-title')}">이번 판, 숫자로 보기</h3>
+        </div>
+        <ul class="insight-list">${rows.join('')}</ul>
+        <p class="run-insights__source">모든 수치는 이번 판에 나온 실제 스냅샷에서 계산 · 데이터 출처: <a href="${esc(snap.sourceUrl || 'https://www.genrank.com/ko-kr')}" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국어 인덱스 · ${esc(snap.weekStart || '')} / ${esc(snap.weekLabel || '')})</p>
+      </section>`;
+  }
+
+  function summaryActionsHTML(missedCount, { daily = false, drill = false } = {}) {
+    const run = deriveRunInsights(session.state.history, engine);
+    const weakCat = run.weakCategory?.catName || '';
+    const parts = [];
+    if (missedCount > 0) {
+      parts.push(`<button type="button" class="primary-btn" data-action="retry-missed">틀린 브랜드 다시 도전 <span class="btn-count">${missedCount}</span></button>`);
+    }
+    parts.push(`<button type="button" class="secondary-btn" data-action="weak-category" data-category="${esc(weakCat)}" aria-label="약한 카테고리 집중 도전${weakCat ? `: ${esc(weakCat)}` : ''}">약한 카테고리 집중 도전</button>`);
+    if (daily) {
+      parts.push('<button type="button" class="secondary-btn" data-action="restart-daily">오늘의 5문제 다시 풀기</button>');
+      parts.push('<button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>');
+    } else if (drill) {
+      parts.push('<button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>');
+    } else {
+      parts.push('<button type="button" class="secondary-btn" data-action="go-daily">오늘의 5문제 도전</button>');
+      parts.push('<button type="button" class="secondary-btn" data-action="restart">다시 도전</button>');
+    }
+    return `<div class="summary-actions summary-actions--grid">${parts.join('')}</div>`;
+  }
+
+  function summaryHTML() {
+    if (currentMode === 'daily') return dailySummaryHTML();
+    if (currentMode === 'drill') return drillSummaryHTML();
+
+    const st = session.state;
+    const acc = session.accuracy();
+    const fooled = session.fooledFake();
+    const shareText = session.shareText();
+    const title = `${st.correct}개 이은 기록 · ${formatNumber(st.score)}점`;
+    const desc = fooled
+      ? `짝퉁 ‘${esc(fooled)}’에 속았어요. 다음엔 진짜를 골라 보세요!`
+      : '짝퉁에 한 번도 안 속았어요. 완벽한 눈썰미!';
+    const bestScore = best && best.score ? best.score : 0;
+    const missedNames = [...new Set(st.history.filter((r) => !r.correct).map((r) => r.real.name))];
+    const run = deriveRunInsights(st.history, engine);
+
     return `
       <div class="summary summary--done">
         <div class="summary__top">
@@ -414,46 +720,168 @@ export function mountGame(root, engine, app) {
           <div><span>정답률</span><strong>${acc}<small>%</small></strong></div>
           <div><span>점수</span><strong>${formatNumber(st.score)}</strong></div>
         </div>
-        <p class="summary__best">최고 기록 <b>${formatNumber(bestScore)}점</b></p>
+        <p class="summary__best">최고 기록 <b>${formatNumber(bestScore)}점</b> · 오늘의 도감 <b>${formatNumber(run.metCount)}개</b> 브랜드 기록</p>
         <div class="review">
           <p class="eyebrow">이어 온 브랜드 · 속은 짝퉁</p>
-          <ol class="review-list">${rows}</ol>
+          <ol class="review-list">${reviewRowsHTML(st.history)}</ol>
         </div>
+        ${runInsightsHTML(run)}
         <div class="share-box">
           <code class="share-box__text" id="chain-share-text">${esc(shareText)}</code>
           <button type="button" class="primary-btn" data-action="copy-share">공유 문구 복사</button>
         </div>
-        <div class="summary-actions">
-          <button type="button" class="secondary-btn" data-action="restart">다시 도전</button>
+        ${summaryActionsHTML(missedNames.length)}
+      </div>`;
+  }
+
+  function dailyPatternHTML(pattern) {
+    const cells = [...pattern].map((ch) => `<span class="pattern-cell" aria-hidden="true">${ch}</span>`).join('');
+    return `<div class="daily-pattern" role="img" aria-label="오늘의 결과 ${esc(pattern)}">${cells}</div>`;
+  }
+
+  function dailySummaryHTML() {
+    const st = session.state;
+    const pattern = dailyEmojiPattern(st.history);
+    const result = { correct: st.correct, total: st.turns, score: st.score, pattern };
+    const record = dailyRecordResult || (typeof app.getDailyRecord === 'function' ? app.getDailyRecord() : null) || createEmptyDailyRecord();
+    const streak = record.streak || 0;
+    const shareText = dailyShareText(dailyDate, result, streak);
+    const missedNames = [...new Set(st.history.filter((r) => !r.correct).map((r) => r.real.name))];
+    const run = deriveRunInsights(st.history, engine);
+
+    return `
+      <div class="summary summary--done summary--daily">
+        <div class="summary__top">
+          <span class="result-badge result-badge--ok">오늘의 5문제 완료</span>
+          <span class="record-badge">${esc(dailyDate)} KST</span>
+        </div>
+        <h2 class="summary__title">${st.correct}/${st.turns} 정답 · ${formatNumber(st.score)}점</h2>
+        <p class="summary__desc">매일 자정(KST)에 새 5문제가 열려요. 같은 날짜에는 누구나 같은 문제를 풀어요.</p>
+        ${dailyPatternHTML(pattern)}
+        <div class="daily-streak-row">
+          <div><span>연속 도전</span><strong>${streak}일</strong></div>
+          <div><span>다음 문제까지</span><strong data-daily-countdown>${formatCountdown(msUntilNextKstMidnight())}</strong></div>
+        </div>
+        <p class="summary__best">최고 기록 <b>${formatNumber(Math.max(record.best || 0, 0))}점</b> · 연속 기록은 이 기기에 저장돼요</p>
+        <div class="review">
+          <p class="eyebrow">오늘의 5문제 되돌아보기</p>
+          <ol class="review-list">${reviewRowsHTML(st.history)}</ol>
+        </div>
+        ${runInsightsHTML(run)}
+        <div class="share-box">
+          <code class="share-box__text" id="daily-share-text">${esc(shareText)}</code>
+          <button type="button" class="primary-btn" data-action="copy-share">결과 공유 문구 복사</button>
+        </div>
+        ${summaryActionsHTML(missedNames.length, { daily: true })}
+      </div>`;
+  }
+
+  function drillSummaryHTML() {
+    const st = session.state;
+    const missedNames = [...new Set(st.history.filter((r) => !r.correct).map((r) => r.real.name))];
+    const run = deriveRunInsights(st.history, engine);
+    const label = drillMeta?.title || '집중 도전';
+    const sub = drillMeta?.category ? `‘${esc(drillMeta.category)}’ 카테고리 브랜드만 모아 풀었어요.` : '방금 틀린 브랜드만 다시 풀었어요.';
+
+    return `
+      <div class="summary summary--done summary--drill">
+        <div class="summary__top">
+          <span class="result-badge result-badge--ok">집중 도전 완료</span>
+          <span class="record-badge">${esc(label)}</span>
+        </div>
+        <h2 class="summary__title">${st.correct}/${st.turns} 정답 · ${formatNumber(st.score)}점</h2>
+        <p class="summary__desc">${sub}</p>
+        <div class="summary-stats summary-stats--4">
+          <div><span>정답</span><strong>${st.correct}<small>/${st.turns}</small></strong></div>
+          <div><span>정답률</span><strong>${session.accuracy()}<small>%</small></strong></div>
+          <div><span>최고 콤보</span><strong>${st.maxCombo}<small>×</small></strong></div>
+          <div><span>점수</span><strong>${formatNumber(st.score)}</strong></div>
+        </div>
+        <div class="review">
+          <p class="eyebrow">집중 도전 되돌아보기</p>
+          <ol class="review-list">${reviewRowsHTML(st.history)}</ol>
+        </div>
+        ${runInsightsHTML(run)}
+        <div class="share-box">
+          <code class="share-box__text" id="drill-share-text">${esc(`브랜드 말잇기 ${label} ${st.correct}/${st.turns} · ${st.score}점 · 출처: GenRank.com`)}</code>
+          <button type="button" class="primary-btn" data-action="copy-share">공유 문구 복사</button>
+        </div>
+        ${summaryActionsHTML(missedNames.length, { drill: true })}
+      </div>`;
+  }
+
+  function renderDailyDone(record) {
+    const lr = record.lastResult || { correct: 0, total: DAILY_COUNT, score: 0, pattern: '' };
+    const shareText = dailyShareText(dailyDate, lr, record.streak || 0);
+    root.innerHTML = `
+      <div class="game-card chain-card">
+        <div class="summary summary--done summary--daily-done">
+          <div class="summary__top">
+            <span class="result-badge result-badge--ok">오늘 완료</span>
+            <span class="record-badge">${esc(lr.date || dailyDate)} KST</span>
+          </div>
+          <h2 class="summary__title">오늘의 5문제를 이미 풀었어요</h2>
+          <p class="summary__desc">${lr.correct}/${lr.total} 정답 · ${formatNumber(lr.score)}점 · 매일 자정(KST)에 새 문제가 열려요.</p>
+          ${dailyPatternHTML(lr.pattern || '')}
+          <div class="daily-streak-row">
+            <div><span>연속 도전</span><strong>${record.streak || 0}일</strong></div>
+            <div><span>다음 문제까지</span><strong data-daily-countdown>${formatCountdown(msUntilNextKstMidnight())}</strong></div>
+          </div>
+          <div class="share-box">
+            <code class="share-box__text" id="daily-share-text">${esc(shareText)}</code>
+            <button type="button" class="primary-btn" data-action="copy-share">결과 공유 문구 복사</button>
+          </div>
+          <div class="summary-actions summary-actions--grid">
+            <button type="button" class="primary-btn" data-action="restart-daily">한 번 더 풀기</button>
+            <button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>
+          </div>
         </div>
       </div>`;
+  }
+
+  function hudHTML(st) {
+    let first;
+    if (currentMode === 'infinite') {
+      first = `<div class="stat">
+            <span class="stat__label">하트</span>
+            <strong class="stat__value stat__value--hearts" id="${pid('game-hearts')}" aria-label="하트 ${st.hearts}/${st.maxHearts} 남음">${heartsHTML(st.hearts, st.maxHearts)}</strong>
+          </div>`;
+    } else {
+      const qn = Math.min(st.queueTotal, st.turns + (st.phase === 'choosing' ? 1 : 0));
+      first = `<div class="stat">
+            <span class="stat__label">${currentMode === 'daily' ? '문항' : '진행'}</span>
+            <strong class="stat__value" id="${pid('game-progress')}">${qn}<small>/${st.queueTotal}</small></strong>
+          </div>`;
+    }
+    return `
+        <div class="hud">
+          ${first}
+          <div class="stat"><span class="stat__label">점수</span><strong class="stat__value" id="${pid('game-score')}">${formatNumber(st.score)}</strong></div>
+          <div class="stat"><span class="stat__label">콤보</span><strong class="stat__value ${st.combo >= 2 ? 'is-hot' : ''}" id="${pid('game-combo')}">${st.combo}<small>×</small></strong></div>
+          <div class="stat stat--timer"><span class="stat__label">남은 시간</span><strong class="stat__value" id="${pid('game-time')}">${Math.max(0, Math.ceil(remaining))}<small>초</small></strong></div>
+        </div>
+        <div class="timer-bar" aria-hidden="true"><span class="timer-bar__fill" id="${pid('game-timer-fill')}"></span></div>`;
   }
 
   function render({ focus = false } = {}) {
     if (!session) return;
     const st = session.state;
     const over = st.status === 'over';
+    const strip = st.chain.length
+      ? `<ol class="chain-strip" id="${pid('chain-strip')}" aria-label="이어 온 브랜드">${chainStripHTML()}</ol>`
+      : '';
     const html = `
       <div class="game-card chain-card">
-        <div class="hud">
-          <div class="stat">
-            <span class="stat__label">하트</span>
-            <strong class="stat__value stat__value--hearts" id="game-hearts" aria-label="하트 ${st.hearts}/${st.maxHearts} 남음">${heartsHTML(st.hearts, st.maxHearts)}</strong>
-          </div>
-          <div class="stat"><span class="stat__label">점수</span><strong class="stat__value" id="game-score">${formatNumber(st.score)}</strong></div>
-          <div class="stat"><span class="stat__label">콤보</span><strong class="stat__value ${st.combo >= 2 ? 'is-hot' : ''}" id="game-combo">${st.combo}<small>×</small></strong></div>
-          <div class="stat stat--timer"><span class="stat__label">남은 시간</span><strong class="stat__value" id="game-time">${Math.max(0, Math.ceil(remaining))}<small>초</small></strong></div>
-        </div>
-        <div class="timer-bar" aria-hidden="true"><span class="timer-bar__fill" id="game-timer-fill"></span></div>
-        <ol class="chain-strip" id="chain-strip" aria-label="이어 온 브랜드">${chainStripHTML()}</ol>
+        ${hudHTML(st)}
+        ${strip}
         ${over ? summaryHTML() : playAreaHTML()}
       </div>`;
     root.innerHTML = html;
     syncTimerView();
-    const strip = root.querySelector('#chain-strip');
-    if (strip) {
-      strip.scrollLeft = strip.scrollWidth;
-      strip.classList.toggle('is-scrolled', strip.scrollLeft > 4);
+    const stripEl = root.querySelector(`#${pid('chain-strip')}`);
+    if (stripEl) {
+      stripEl.scrollLeft = stripEl.scrollWidth;
+      stripEl.classList.toggle('is-scrolled', stripEl.scrollLeft > 4);
     }
     if (focus) {
       const btn = root.querySelector('.reveal-panel [data-action="advance"]');
@@ -462,6 +890,12 @@ export function mountGame(root, engine, app) {
   }
 
   // ---- events ------------------------------------------------------------
+
+  function restartCurrent() {
+    if (currentMode === 'daily') startDaily(dailyDate || kstDateKey());
+    else if (currentMode === 'drill') startDrill(drillMeta?.names || [], drillMeta || {});
+    else newGame();
+  }
 
   function onClick(event) {
     const actionEl = event.target.closest('[data-action]');
@@ -477,11 +911,39 @@ export function mountGame(root, engine, app) {
         return;
       }
       if (action === 'restart') {
-        newGame();
+        restartCurrent();
+        return;
+      }
+      if (action === 'restart-daily') {
+        startDaily(dailyDate || kstDateKey());
+        return;
+      }
+      if (action === 'retry-missed') {
+        if (!session) return;
+        const missed = [...new Set(session.state.history.filter((r) => !r.correct).map((r) => r.real.name))];
+        startDrill(missed, { kind: 'missed', title: '틀린 브랜드 다시 도전' });
+        return;
+      }
+      if (action === 'weak-category') {
+        const cat = actionEl.getAttribute('data-category') || '기타';
+        const names = pickCategoryBrands(engine, cat, 5, `cat-${Date.now()}-${Math.random()}`).map((b) => b.name);
+        startDrill(names.length ? names : engine.brands.slice(0, 5).map((b) => b.name), {
+          kind: 'category',
+          title: '약한 카테고리 집중 도전',
+          category: cat,
+        });
+        return;
+      }
+      if (action === 'go-daily') {
+        if (typeof app.switchTab === 'function') app.switchTab('daily');
+        return;
+      }
+      if (action === 'request-infinite') {
+        if (typeof app.requestInfinite === 'function') app.requestInfinite();
         return;
       }
       if (action === 'copy-share') {
-        const text = root.querySelector('#chain-share-text')?.textContent || '';
+        const text = root.querySelector('.share-box__text')?.textContent || '';
         copyToClipboard(text).then((ok) => {
           toast(ok ? '공유 문구를 복사했어요.' : '복사하지 못했어요. 문구를 길게 눌러 복사해 주세요.');
         });
@@ -490,7 +952,7 @@ export function mountGame(root, engine, app) {
   }
 
   function onChange(event) {
-    if (event.target && event.target.id === 'game-dueum') {
+    if (event.target && event.target.id === pid('game-dueum')) {
       toggleDueum(event.target.checked);
     }
   }
@@ -502,21 +964,37 @@ export function mountGame(root, engine, app) {
 
   function setActive(next) {
     active = next;
-    if (!session) return;
     if (active) {
+      if (dailyDoneVisible) {
+        startCountdownTicker();
+        return;
+      }
+      if (!session) return;
       render();
       const st = session.state;
       if (st.status === 'playing' && st.phase === 'choosing') startTimer();
       else if (st.status === 'playing' && st.phase === 'revealed' && st.reveal && st.reveal.correct) {
         scheduleAdvance(st.reveal.deadEnd ? ADVANCE_DEADEND_MS : ADVANCE_CORRECT_MS);
+      } else if (st.status === 'over' && currentMode === 'daily') {
+        startCountdownTicker();
       }
     } else {
       pauseTimer();
       clearPendingAdvance();
+      stopCountdown();
     }
   }
 
-  newGame();
+  if (autoStart) newGame();
 
-  return { setActive, newGame, getState: () => session?.state || null };
+  return {
+    setActive,
+    newGame,
+    startDaily,
+    startDrill,
+    openDaily,
+    restartCurrent,
+    getState: () => session?.state || null,
+    getMode: () => currentMode,
+  };
 }

@@ -201,7 +201,7 @@ def main() -> int:
         footer_text = page.inner_text(".site-footer")
         ck.check(
             "footer attribution text",
-            "데이터 출처: GenRank.com (한국어 인덱스 · 2026-12-27 주간)" in footer_text,
+            "데이터 출처: GenRank.com (한국어 인덱스 · 2026-12-27 / 2026-53주)" in footer_text,
             footer_text[:120],
         )
         ck.check("header pill links to GenRank", page.get_attribute(".lockup__sub", "href") == "https://www.genrank.com/ko-kr")
