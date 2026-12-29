@@ -1,18 +1,19 @@
 // 브랜드 말잇기 game engine — pure ES module (runs in Node tests and the browser).
+// Single mode: 삼지선다 끝말잇기 — 1 real GenRank brand + 2 fake "짝푸" typos per turn.
 // Dataset: public/data/brands.json (weekly GenRank.com snapshot).
 
 import {
   dueumSyllable,
   syllablesMatch,
-  choseongOf,
   stripSpaces,
   isHangulWord,
 } from './hangul.js';
+import { buildFakeChoices } from './fakes.js';
 
-export const TURN_SECONDS = 30;
-export const BRIDGE_SECONDS = 30;
-export const BRIDGE_ROUNDS = 5;
-export const MAX_HINTS = 3;
+export const TURN_SECONDS = 15;
+export const MAX_HEARTS = 3;
+export const DEAD_END_BONUS = 100;
+export const CHOICE_COUNT = 3;
 
 // ---- Seeded RNG (mulberry32) --------------------------------------------
 
@@ -36,13 +37,6 @@ export function createRng(seed) {
   };
 }
 
-export function dailySeed(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `bridge-${y}-${m}-${d}`;
-}
-
 function weightedPick(items, weightFn, rng) {
   if (!items.length) return null;
   const weights = items.map((item) => Math.max(0.01, weightFn(item)));
@@ -55,8 +49,34 @@ function weightedPick(items, weightFn, rng) {
   return items[items.length - 1];
 }
 
-function fameWeight(brand, cap = 10) {
-  return 1 + Math.min(cap, (brand.score || 0) / 50);
+function shuffle(array, rng) {
+  const out = array.slice();
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/**
+ * Familiarity weight — how likely a player recognizes this brand at a glance.
+ * GenRank weekly score is the broadest cross-category popularity signal;
+ * long compound names (7~8 syllables) are much harder to read in a tap quiz.
+ * Used to bias openings, turn answers and score rank bonuses toward
+ * recognizable brands without dropping the long tail from the dataset.
+ */
+export function familiarityWeight(brand) {
+  const score = brand.score || 0;
+  const len = brand.name.length;
+  let scoreWeight;
+  if (score >= 400) scoreWeight = 24;
+  else if (score >= 250) scoreWeight = 12;
+  else if (score >= 150) scoreWeight = 6;
+  else if (score >= 100) scoreWeight = 3;
+  else if (score >= 60) scoreWeight = 1;
+  else scoreWeight = 0.2;
+  const lengthFactor = len <= 5 ? 1 : len === 6 ? 0.5 : len === 7 ? 0.25 : 0.1;
+  return Math.max(0.02, scoreWeight * lengthFactor);
 }
 
 // ---- Engine factory -------------------------------------------------------
@@ -71,10 +91,9 @@ export function createEngine(brandList, options = {}) {
   );
 
   const byName = new Map();
+  const allNames = new Set();
   const firstDueum = new Map();
-  const lastDueum = new Map();
   const firstStrict = new Map();
-  const lastStrict = new Map();
 
   const push = (map, key, brand) => {
     const arr = map.get(key);
@@ -84,12 +103,9 @@ export function createEngine(brandList, options = {}) {
 
   for (const b of brands) {
     byName.set(b.name, b);
-    const first = b.name[0];
-    const last = b.name[b.name.length - 1];
-    push(firstDueum, dueumSyllable(first), b);
-    push(lastDueum, dueumSyllable(last), b);
-    push(firstStrict, first, b);
-    push(lastStrict, last, b);
+    allNames.add(b.name);
+    push(firstDueum, dueumSyllable(b.name[0]), b);
+    push(firstStrict, b.name[0], b);
   }
 
   const defaultDueum = options.dueum !== false;
@@ -112,297 +128,313 @@ export function createEngine(brandList, options = {}) {
     return stripSpaces(raw);
   }
 
-  // Static "한방" brands: no other brand in the dataset starts with its last
-  // syllable (두음법칙 포함).
-  const deadEndSet = new Set();
-  for (const b of brands) {
-    const last = b.name[b.name.length - 1];
-    const list = firstDueum.get(dueumSyllable(last)) || [];
-    const others = list.filter((x) => x.name !== b.name);
-    if (others.length === 0) deadEndSet.add(b.name);
-  }
-
-  function isDeadEnd(name) {
-    return deadEndSet.has(name);
+  /** True when no other unused brand in the dataset starts with this brand's last syllable. */
+  function isDeadEnd(name, { used = null, dueum = defaultDueum } = {}) {
+    const brand = byName.get(name);
+    if (!brand) return false;
+    const last = brand.name[brand.name.length - 1];
+    const blocked = new Set(used || []);
+    blocked.add(brand.name);
+    return candidatesFor(last, { used: blocked, dueum }).length === 0;
   }
 
   function nextCount(prevLast, { used = null, dueum = defaultDueum } = {}) {
     return candidatesFor(prevLast, { used, dueum }).length;
   }
 
-  // ---- 끝말잇기 ----------------------------------------------------------
-
-  function isValidMove(raw, prevLast, { used = null, dueum = defaultDueum } = {}) {
-    const word = normalize(raw);
-    if (!word) return { ok: false, reason: 'empty', message: '브랜드 이름을 입력해 주세요.' };
-    if (!isHangulWord(word)) {
-      return { ok: false, reason: 'format', message: '한글 브랜드 이름만 입력할 수 있어요.' };
-    }
-    const brand = byName.get(word);
-    if (!brand) {
-      return {
-        ok: false,
-        reason: 'unknown',
-        message: `‘${word}’은(는) 이번 주 GenRank 브랜드 데이터에 없어요.`,
-      };
-    }
-    if (used && used.has(word)) {
-      return { ok: false, reason: 'used', message: `‘${word}’은(는) 이미 이어서 썼어요.` };
-    }
-    if (!syllablesMatch(word[0], prevLast, dueum)) {
-      return {
-        ok: false,
-        reason: 'syllable',
-        message: dueum
-          ? `시작 글자는 ‘${prevLast}’예요. 두음법칙으로 이어지는 글자도 돼요.`
-          : `시작 글자는 ‘${prevLast}’예요.`,
-      };
-    }
-    return { ok: true, reason: 'ok', brand };
+  function isSameSyllableStart(a, b, dueum = defaultDueum) {
+    return syllablesMatch(a, b, dueum);
   }
 
-  function hintsFor(prevLast, { used = null, dueum = defaultDueum, count = MAX_HINTS } = {}) {
-    const cands = candidatesFor(prevLast, { used, dueum });
-    const out = [];
-    for (const b of cands) {
-      if (out.length >= count) break;
-      out.push(b);
-    }
-    return out;
-  }
-
-  function aiPick(prevLast, { used = new Set(), dueum = defaultDueum, rng = Math.random, avoidDeadEnd = true } = {}) {
-    const cands = candidatesFor(prevLast, { used, dueum });
-    if (cands.length === 0) return null;
-    let pool = cands;
-    if (avoidDeadEnd) {
-      const safe = cands.filter((b) => {
-        const nextUsed = new Set(used);
-        nextUsed.add(b.name);
-        const last = b.name[b.name.length - 1];
-        return candidatesFor(last, { used: nextUsed, dueum }).length > 0;
-      });
-      if (safe.length > 0) pool = safe;
-    }
-    return weightedPick(pool, (b) => fameWeight(b), rng);
-  }
-
+  /**
+   * Opening brand for a fresh run / after a 한방: short, recognizable (score ≥ 80),
+   * at least 3 follow-ups and at least one live (non-dead-end) follow-up so the
+   * first turn never opens on a wall of 한방 dead ends.
+   */
   function pickStartBrand({ rng = Math.random, used = new Set(), dueum = defaultDueum } = {}) {
-    const pool = brands.filter((b) => {
+    const hasLiveFollowUp = (b) => {
+      const last = b.name[b.name.length - 1];
+      const nextUsed = new Set(used);
+      nextUsed.add(b.name);
+      return candidatesFor(last, { used: nextUsed, dueum }).some((o) => {
+        if (o.name === b.name) return false;
+        const after = new Set(nextUsed);
+        after.add(o.name);
+        return candidatesFor(o.name[o.name.length - 1], { used: after, dueum }).length > 0;
+      });
+    };
+    const playable = brands.filter((b) => {
       if (used.has(b.name)) return false;
       if (b.name.length > 5) return false;
-      return candidatesFor(b.name[b.name.length - 1], { used, dueum }).length >= 3;
-    }).slice(0, 140);
+      if ((b.score || 0) < 80) return false;
+      const last = b.name[b.name.length - 1];
+      if (candidatesFor(last, { used, dueum }).length < 3) return false;
+      return hasLiveFollowUp(b);
+    });
+    let pool = playable;
+    if (pool.length === 0) pool = brands.filter((b) => !used.has(b.name) && b.name.length <= 5 && (b.score || 0) >= 60);
+    if (pool.length === 0) pool = brands.filter((b) => !used.has(b.name));
     if (pool.length === 0) return brands[0];
-    return weightedPick(pool, (b) => 1 + Math.min(6, (b.score || 0) / 120), rng);
+    return weightedPick(pool, familiarityWeight, rng);
   }
 
-  function scoreChainMove({ brand, combo = 1, remainingSec = 0 }) {
-    const len = brand.name.length;
+  /**
+   * One 삼지선다 turn for the target syllable:
+   * 1 real unused brand (familiarity-weighted) + 2 funny 짝푸 fakes from fakes.js,
+   * deterministically shuffled with the seeded rng.
+   */
+  function buildTurn(prevLast, { used = new Set(), dueum = defaultDueum, rng = Math.random } = {}) {
+    const cands = candidatesFor(prevLast, { used, dueum });
+    if (cands.length === 0) return null;
+    const real = weightedPick(cands, familiarityWeight, rng);
+    const fakes = buildFakeChoices(real.name, { allNames, exclude: used });
+    if (fakes.length < 2) return null;
+    const items = [
+      { name: real.name, isReal: true, brand: real },
+      { name: fakes[0], isReal: false, brand: null },
+      { name: fakes[1], isReal: false, brand: null },
+    ];
+    const choices = shuffle(items, rng).map((item, index) => ({
+      ...item,
+      id: String.fromCharCode(65 + index), // A / B / C
+    }));
+    const afterUsed = new Set(used);
+    afterUsed.add(real.name);
+    const deadEnd = candidatesFor(real.name[real.name.length - 1], { used: afterUsed, dueum }).length === 0;
+    return { syllable: prevLast, real, fakes, choices, deadEnd };
+  }
+
+  function scoreCorrect({ brand, combo = 1, remainingSec = 0 }) {
     const base = 10;
-    const lengthBonus = Math.min(30, Math.max(0, len - 2) * 5);
-    const score = brand.score || 0;
-    const fameBonus = score >= 200 ? 20 : score >= 80 ? 12 : 5;
+    const rank = brand.rank ?? 100;
+    const rankBonus = rank <= 3 ? 20 : rank <= 10 ? 12 : rank <= 30 ? 6 : 3;
     const comboBonus = Math.min(50, Math.max(0, combo) * 5);
-    const timeBonus = remainingSec >= 20 ? 10 : remainingSec >= 10 ? 5 : 0;
+    const timeBonus = remainingSec >= 10 ? 10 : remainingSec >= 5 ? 5 : 0;
     return {
-      total: base + lengthBonus + fameBonus + comboBonus + timeBonus,
+      total: base + rankBonus + comboBonus + timeBonus,
       base,
-      lengthBonus,
-      fameBonus,
+      rankBonus,
       comboBonus,
       timeBonus,
     };
   }
 
-  function shareChainText({ result = 'lose', streak = 0, score = 0, chainLength = 0 }) {
-    if (result === 'win') {
-      return `브랜드 말잇기 ${streak}연승! · ${score}점 · 출처: GenRank.com`;
-    }
-    return `브랜드 말잇기 ${chainLength}개 잇기 · ${score}점 · 출처: GenRank.com`;
-  }
-
-  // ---- 중간말잇기 --------------------------------------------------------
-
-  function bridgeCandidates(left, right, { dueum = defaultDueum, exclude = null } = {}) {
-    const leftLast = left.name[left.name.length - 1];
-    const rightFirst = right.name[0];
-    const map = dueum ? firstDueum : firstStrict;
-    const keyFirst = dueum ? dueumSyllable(leftLast) : leftLast;
-    const targetLast = dueum ? dueumSyllable(rightFirst) : rightFirst;
-    const arr = map.get(keyFirst) || [];
-    const out = [];
-    for (const b of arr) {
-      if (b.name === left.name || b.name === right.name) continue;
-      if (exclude && exclude.has(b.name)) continue;
-      const last = b.name[b.name.length - 1];
-      const lastKey = dueum ? dueumSyllable(last) : last;
-      if (lastKey !== targetLast) continue;
-      out.push(b);
-    }
-    return out.sort(
-      (a, b) => (b.score || 0) - (a.score || 0) || (a.rank || 999) - (b.rank || 999),
-    );
-  }
-
-  /**
-   * Build one bridge puzzle A → X → B.
-   * The canonical answer X always bridges strictly (no 두음법칙 needed), so the
-   * puzzle stays solvable whether or not the player turns dueum on. Extra
-   * answers that only work with dueum are still accepted at check time.
-   */
-  function generateBridgePuzzle(rng, { used = new Set(), maxAnswers = 6 } = {}) {
-    const strictAnswerPool = brands.filter((x) => {
-      if (used.has(x.name)) return false;
-      const first = x.name[0];
-      const last = x.name[x.name.length - 1];
-      const lefts = (lastStrict.get(first) || []).filter((a) => a.name !== x.name && !used.has(a.name));
-      const rights = (firstStrict.get(last) || []).filter((b) => b.name !== x.name && !used.has(b.name));
-      return lefts.length > 0 && rights.length > 0;
-    });
-    if (strictAnswerPool.length === 0) return null;
-
-    let fallback = null;
-
-    for (let attempt = 0; attempt < 260; attempt += 1) {
-      const x = weightedPick(strictAnswerPool, (b) => {
-        const lengthFactor = b.name.length <= 4 ? 1.25 : b.name.length <= 6 ? 1 : 0.2;
-        return fameWeight(b) * lengthFactor;
-      }, rng);
-      if (!x) break;
-      const first = x.name[0];
-      const last = x.name[x.name.length - 1];
-      let lefts = (lastStrict.get(first) || []).filter((a) => a.name !== x.name && !used.has(a.name));
-      let rights = (firstStrict.get(last) || []).filter((b) => b.name !== x.name && !used.has(b.name));
-      if (!lefts.length || !rights.length) continue;
-      // Prefer recognizable endpoints; fall back to the full pool when needed.
-      const niceLefts = lefts.filter((b) => (b.score || 0) >= 40);
-      if (niceLefts.length) lefts = niceLefts;
-      const niceRights = rights.filter((b) => (b.score || 0) >= 40);
-      if (niceRights.length) rights = niceRights;
-
-      const left = weightedPick(lefts, (b) => {
-        const lengthFactor = b.name.length <= 6 ? 1 : 0.25;
-        return (1 + Math.min(8, (b.score || 0) / 70)) * lengthFactor;
-      }, rng);
-      const rightChoices = rights.filter((b) => b.name !== left.name);
-      if (!rightChoices.length) continue;
-      const right = weightedPick(rightChoices, (b) => {
-        const lengthFactor = b.name.length <= 6 ? 1 : 0.25;
-        return (1 + Math.min(8, (b.score || 0) / 70)) * lengthFactor;
-      }, rng);
-      if (!right) continue;
-
-      const answers = bridgeCandidates(left, right, { dueum: defaultDueum });
-      if (!answers.some((a) => a.name === x.name)) continue;
-
-      const puzzle = { left, right, answer: x, answers };
-      if (!fallback) fallback = puzzle;
-
-      const limit = attempt < 120 ? Math.min(4, maxAnswers) : maxAnswers;
-      if (answers.length <= limit) return puzzle;
-    }
-    return fallback;
-  }
-
-  function generateBridgeSession(seed, { count = BRIDGE_ROUNDS, maxAnswers = 6 } = {}) {
-    const rng = createRng(seed);
-    const used = new Set();
-    const puzzles = [];
-    for (let i = 0; i < count; i += 1) {
-      const puzzle = generateBridgePuzzle(rng, { used, maxAnswers });
-      if (!puzzle) break;
-      used.add(puzzle.answer.name);
-      used.add(puzzle.left.name);
-      used.add(puzzle.right.name);
-      puzzles.push(puzzle);
-    }
-    return puzzles;
-  }
-
-  function checkBridgeAnswer(puzzle, raw, { dueum = defaultDueum } = {}) {
-    const word = normalize(raw);
-    if (!word) return { ok: false, reason: 'empty', message: '브랜드 이름을 입력해 주세요.' };
-    if (!isHangulWord(word)) {
-      return { ok: false, reason: 'format', message: '한글 브랜드 이름만 입력할 수 있어요.' };
-    }
-    if (word === puzzle.left.name || word === puzzle.right.name) {
-      return { ok: false, reason: 'endpoint', message: '양쪽 끝 브랜드는 정답이 될 수 없어요.' };
-    }
-    const brand = byName.get(word);
-    if (!brand) {
-      return {
-        ok: false,
-        reason: 'unknown',
-        message: `‘${word}’은(는) 이번 주 GenRank 브랜드 데이터에 없어요.`,
-      };
-    }
-    const leftLast = puzzle.left.name[puzzle.left.name.length - 1];
-    const rightFirst = puzzle.right.name[0];
-    const startsOk = syllablesMatch(word[0], leftLast, dueum);
-    const endsOk = syllablesMatch(word[word.length - 1], rightFirst, dueum);
-    if (startsOk && endsOk) return { ok: true, reason: 'ok', brand };
-    if (!startsOk) {
-      return {
-        ok: false,
-        reason: 'wrong-start',
-        message: `왼쪽 ‘${puzzle.left.name}’의 끝 글자 ‘${leftLast}’로 시작해야 해요.`,
-      };
-    }
-    return {
-      ok: false,
-      reason: 'wrong-end',
-      message: `오른쪽 ‘${puzzle.right.name}’의 첫 글자 ‘${rightFirst}’로 끝나야 해요.`,
-    };
-  }
-
-  function bridgeHints(puzzle) {
-    const a = puzzle.answer;
-    return [
-      { key: 'category', label: '카테고리 · 순위', value: `${a.catName} · ${a.rank}위` },
-      { key: 'pattern', label: '초성 · 글자수', value: `${choseongOf(a.name)} · ${a.name.length}글자` },
-      { key: 'reveal', label: '정답 공개', value: a.name },
-    ];
-  }
-
-  function scoreBridgeRound({ correct = false, remainingSec = 0, hintsUsed = 0, streak = 1 }) {
-    if (!correct) {
-      return { total: 0, base: 0, timeBonus: 0, hintBonus: 0, streakBonus: 0 };
-    }
-    const base = 100;
-    const timeBonus = Math.min(60, Math.round(Math.max(0, remainingSec)) * 2);
-    const hintBonus = hintsUsed === 0 ? 30 : hintsUsed === 1 ? 15 : 0;
-    const streakBonus = Math.min(60, Math.max(0, streak - 1) * 20);
-    return { total: base + timeBonus + hintBonus + streakBonus, base, timeBonus, hintBonus, streakBonus };
-  }
-
-  function shareBridgeText({ correctCount = 0, total = BRIDGE_ROUNDS, score = 0 }) {
-    return `중간말잇기 ${total}문제 중 ${correctCount}개 정답! · ${score}점 · 출처: GenRank.com`;
-  }
-
   return {
     brands,
     count: brands.length,
+    allNames,
     defaultDueum,
+    familiarityWeight,
     getBrand: (name) => byName.get(name) || null,
     normalize,
     candidatesFor,
     nextCount,
-    isValidMove,
-    hintsFor,
-    aiPick,
-    pickStartBrand,
-    scoreChainMove,
-    shareChainText,
     isDeadEnd,
-    deadEndCount: deadEndSet.size,
-    bridgeCandidates,
-    generateBridgePuzzle,
-    generateBridgeSession,
-    checkBridgeAnswer,
-    bridgeHints,
-    scoreBridgeRound,
-    shareBridgeText,
+    isSameSyllableStart,
+    pickStartBrand,
+    buildTurn,
+    scoreCorrect,
+  };
+}
+
+// ---- Session state machine -------------------------------------------------
+
+/**
+ * Pure game session for 삼지선다 끝말잇기 — hearts, timer-agnostic turns, scoring,
+ * 한방 bonus, wrong/timeout handling and end-of-game stats.
+ * The UI owns the timer and calls pick() / timeout() / advance().
+ */
+export function createSession(engine, {
+  seed = 'default',
+  dueum = true,
+  maxHearts = MAX_HEARTS,
+  turnSeconds = TURN_SECONDS,
+} = {}) {
+  const rng = createRng(seed);
+  let dueumOn = Boolean(dueum);
+
+  const state = {
+    status: 'playing', // 'playing' | 'over'
+    phase: 'choosing', // 'choosing' | 'revealed' | 'over'
+    score: 0,
+    combo: 0,
+    maxCombo: 0,
+    hearts: maxHearts,
+    maxHearts,
+    turnSeconds,
+    turns: 0,
+    correct: 0,
+    wrong: 0,
+    timeouts: 0,
+    deadEnds: 0,
+    used: new Set(),
+    chain: [], // [{ brand, role: 'start' | 'player' | 'bonus' | 'missed', points, bonus, deadEnd }]
+    history: [], // one row per answered turn
+    turn: null,
+    reveal: null,
+  };
+
+  function pushFreshSeed(role = 'bonus') {
+    const fresh = engine.pickStartBrand({ rng, used: state.used, dueum: dueumOn });
+    state.used.add(fresh.name);
+    state.chain.push({ brand: fresh, role, points: 0, bonus: 0, deadEnd: false });
+    return fresh;
+  }
+
+  function startTurn() {
+    let lastBrand = state.chain[state.chain.length - 1].brand;
+    let turn = engine.buildTurn(lastBrand.name[lastBrand.name.length - 1], {
+      used: state.used,
+      dueum: dueumOn,
+      rng,
+    });
+    if (!turn) {
+      const fresh = pushFreshSeed('bonus');
+      lastBrand = fresh;
+      turn = engine.buildTurn(fresh.name[fresh.name.length - 1], {
+        used: state.used,
+        dueum: dueumOn,
+        rng,
+      });
+    }
+    state.turn = turn;
+    state.phase = turn ? 'choosing' : 'over';
+    state.reveal = null;
+    if (!turn) state.status = 'over';
+  }
+
+  // Opening brand.
+  const startBrand = engine.pickStartBrand({ rng, used: state.used, dueum: dueumOn });
+  state.used.add(startBrand.name);
+  state.chain.push({ brand: startBrand, role: 'start', points: 0, bonus: 0, deadEnd: false });
+  startTurn();
+
+  function resolve({ choiceIndex = null, timedOut = false, remainingSec = 0 } = {}) {
+    if (state.status !== 'playing' || state.phase !== 'choosing' || !state.turn) return null;
+    const turn = state.turn;
+    const real = turn.real;
+    const chosen = choiceIndex == null ? null : turn.choices[choiceIndex];
+    const correct = !timedOut && Boolean(chosen && chosen.isReal);
+    let points = 0;
+    let bonus = 0;
+    state.turns += 1;
+
+    if (correct) {
+      state.combo += 1;
+      state.maxCombo = Math.max(state.maxCombo, state.combo);
+      state.correct += 1;
+      const breakdown = engine.scoreCorrect({ brand: real, combo: state.combo, remainingSec });
+      points = breakdown.total;
+      state.score += points;
+      state.used.add(real.name);
+      const deadEnd = engine.isDeadEnd(real.name, { used: state.used, dueum: dueumOn });
+      if (deadEnd) {
+        state.deadEnds += 1;
+        bonus = DEAD_END_BONUS;
+        state.score += bonus;
+      }
+      state.chain.push({ brand: real, role: 'player', points, bonus, deadEnd });
+      // 한방(막힘)이면 새 인기 브랜드로 점프해 런을 이어 간다.
+      if (deadEnd) pushFreshSeed('bonus');
+    } else {
+      state.combo = 0;
+      state.hearts -= 1;
+      if (timedOut) state.timeouts += 1;
+      else state.wrong += 1;
+      state.used.add(real.name);
+      const deadEnd = engine.isDeadEnd(real.name, { used: state.used, dueum: dueumOn });
+      state.chain.push({ brand: real, role: 'missed', points: 0, bonus: 0, deadEnd });
+      if (deadEnd) pushFreshSeed('bonus');
+    }
+
+    const reveal = {
+      correct,
+      timedOut: Boolean(timedOut),
+      real,
+      pickedName: chosen ? chosen.name : null,
+      pickedIndex: choiceIndex,
+      fakes: turn.fakes,
+      choices: turn.choices,
+      deadEnd: correct && bonus > 0,
+      points,
+      bonus,
+      heartsLeft: state.hearts,
+      gameOver: state.hearts <= 0,
+    };
+    state.reveal = reveal;
+    state.history.push({
+      real,
+      pickedName: reveal.pickedName,
+      fakeNames: turn.fakes,
+      correct,
+      timedOut: Boolean(timedOut),
+      deadEnd: reveal.deadEnd,
+      points,
+      bonus,
+      heartsLeft: state.hearts,
+    });
+    state.phase = 'revealed';
+    return reveal;
+  }
+
+  function pick(choiceIndex, { remainingSec = 0 } = {}) {
+    return resolve({ choiceIndex, remainingSec });
+  }
+
+  function timeout() {
+    return resolve({ timedOut: true, remainingSec: 0 });
+  }
+
+  /** Leave the reveal beat and start the next turn (or end the game at 0 hearts). */
+  function advance() {
+    if (state.status === 'over') return state.status;
+    if (state.phase !== 'revealed') return state.phase;
+    if (state.hearts <= 0) {
+      state.status = 'over';
+      state.phase = 'over';
+      state.turn = null;
+      return state.status;
+    }
+    startTurn();
+    return state.phase;
+  }
+
+  function setDueum(value) {
+    dueumOn = Boolean(value);
+    return dueumOn;
+  }
+
+  function accuracy() {
+    if (state.turns === 0) return 0;
+    return Math.round((state.correct / state.turns) * 100);
+  }
+
+  function fooledFake() {
+    for (let i = state.history.length - 1; i >= 0; i -= 1) {
+      const row = state.history[i];
+      if (!row.correct && !row.timedOut && row.pickedName) return row.pickedName;
+    }
+    return null;
+  }
+
+  function shareText() {
+    const fooled = fooledFake();
+    const tail = fooled ? `${fooled}에 속았어요` : '한 번도 안 속았어요';
+    return `브랜드 말잇기 ${state.correct}연속! · ${state.score}점 · ${tail} · 출처: GenRank.com`;
+  }
+
+  return {
+    state,
+    pick,
+    timeout,
+    advance,
+    setDueum,
+    accuracy,
+    fooledFake,
+    shareText,
+    get dueum() {
+      return dueumOn;
+    },
   };
 }
 

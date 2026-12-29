@@ -1,15 +1,15 @@
-// 끝말잇기 (vs AI) view controller.
+// 브랜드 말잇기 — 삼지선다 끝말잇기 view controller (the one and only mode).
 
 import {
   TURN_SECONDS,
-  MAX_HINTS,
-  maskBrandName,
-  createRng,
+  MAX_HEARTS,
+  createSession,
   formatNumber,
 } from '../engine.js';
 import {
   esc,
   metaHTML,
+  brandCardHTML,
   copyToClipboard,
   toast,
   roParticle,
@@ -17,13 +17,18 @@ import {
 } from './dom.js';
 
 const BEST_KEY = 'bw:chainBest';
-const AI_DELAY_MS = 620;
+const ADVANCE_CORRECT_MS = 900;
+const ADVANCE_DEADEND_MS = 1500;
 
-export function mountChain(root, engine, app) {
-  let state = null;
+export function mountGame(root, engine, app) {
+  let session = null;
   let timerHandle = null;
+  let pendingAdvance = null;
   let active = true;
-  let pendingAi = null;
+  let remaining = TURN_SECONDS;
+  let deadline = 0;
+  let best = null;
+  let isRecord = false;
 
   function readBest() {
     try {
@@ -42,51 +47,29 @@ export function mountChain(root, engine, app) {
     }
   }
 
-  function currentBrand() {
-    return state.chain[state.chain.length - 1].brand;
-  }
-
-  function targetSyllable() {
-    const name = currentBrand().name;
-    return name[name.length - 1];
-  }
-
   // ---- lifecycle ---------------------------------------------------------
 
   function newGame() {
-    clearPendingAi();
+    clearPendingAdvance();
     stopTimer();
-    const rng = createRng(`${Date.now()}-${Math.random()}`);
-    const start = engine.pickStartBrand({ rng, dueum: app.dueum });
-    state = {
-      status: 'playing',
-      chain: [{ brand: start, by: 'start', points: 0 }],
-      used: new Set([start.name]),
-      score: 0,
-      combo: 0,
-      maxCombo: 0,
-      moves: 0,
-      remaining: TURN_SECONDS,
-      deadline: 0,
-      aiThinking: false,
-      hints: [],
-      hintsVisible: false,
-      revealedHints: new Set(),
-      feedback: null,
-      inputValue: '',
-      result: null,
-      isRecord: false,
-      best: readBest(),
-      lastPoints: null,
-    };
+    const seed = `${Date.now()}-${Math.random()}`;
+    session = createSession(engine, {
+      seed,
+      dueum: app.dueum,
+      maxHearts: MAX_HEARTS,
+      turnSeconds: TURN_SECONDS,
+    });
+    remaining = TURN_SECONDS;
+    best = readBest();
+    isRecord = false;
     render();
     if (active) startTimer();
   }
 
-  function clearPendingAi() {
-    if (pendingAi) {
-      clearTimeout(pendingAi);
-      pendingAi = null;
+  function clearPendingAdvance() {
+    if (pendingAdvance) {
+      clearTimeout(pendingAdvance);
+      pendingAdvance = null;
     }
   }
 
@@ -94,8 +77,10 @@ export function mountChain(root, engine, app) {
 
   function startTimer() {
     stopTimer();
-    if (!state || state.status !== 'playing' || state.aiThinking) return;
-    state.deadline = Date.now() + state.remaining * 1000;
+    if (!session) return;
+    const st = session.state;
+    if (st.status !== 'playing' || st.phase !== 'choosing') return;
+    deadline = Date.now() + remaining * 1000;
     timerHandle = window.setInterval(tick, 100);
     syncTimerView();
   }
@@ -108,148 +93,153 @@ export function mountChain(root, engine, app) {
   }
 
   function pauseTimer() {
-    if (!state || state.status !== 'playing' || state.aiThinking) {
+    if (!session) {
       stopTimer();
       return;
     }
     if (timerHandle) {
-      state.remaining = Math.max(0, (state.deadline - Date.now()) / 1000);
+      remaining = Math.max(0, (deadline - Date.now()) / 1000);
       stopTimer();
     }
   }
 
   function tick() {
-    if (!state || state.status !== 'playing' || state.aiThinking) return;
-    state.remaining = Math.max(0, (state.deadline - Date.now()) / 1000);
+    if (!session) return;
+    const st = session.state;
+    if (st.status !== 'playing' || st.phase !== 'choosing') return;
+    remaining = Math.max(0, (deadline - Date.now()) / 1000);
     syncTimerView();
-    if (state.remaining <= 0) finish('timeout');
+    if (remaining <= 0) handleTimeout();
   }
 
   function syncTimerView() {
-    if (!state) return;
-    const secs = Math.max(0, Math.ceil(state.remaining));
-    const timeEl = root.querySelector('#chain-time');
+    if (!session) return;
+    const secs = Math.max(0, Math.ceil(remaining));
+    const timeEl = root.querySelector('#game-time');
     if (timeEl) timeEl.innerHTML = `${secs}<small>초</small>`;
-    const fill = root.querySelector('#chain-timer-fill');
-    if (fill) fill.style.width = `${Math.max(0, Math.min(100, (state.remaining / TURN_SECONDS) * 100))}%`;
+    const fill = root.querySelector('#game-timer-fill');
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, (remaining / TURN_SECONDS) * 100))}%`;
     const hud = root.querySelector('.hud');
-    if (hud) hud.classList.toggle('is-urgent', state.status === 'playing' && state.remaining <= 10);
+    if (hud) hud.classList.toggle('is-urgent', session.state.phase === 'choosing' && remaining <= 5);
   }
 
   // ---- game flow ---------------------------------------------------------
 
-  function finish(reason) {
+  function choose(index) {
+    if (!session) return;
+    const st = session.state;
+    if (st.status !== 'playing' || st.phase !== 'choosing') return;
+    if (timerHandle) remaining = Math.max(0, (deadline - Date.now()) / 1000);
     stopTimer();
-    clearPendingAi();
-    if (!state || state.status !== 'playing') return;
-    state.status = 'over';
-    state.aiThinking = false;
-    state.result = reason;
-    state.remaining = Math.max(0, state.remaining);
-    state.feedback = null;
-    state.hints = [];
-    state.hintsVisible = false;
-
-    const best = readBest();
-    const isRecord = state.score > 0 && (!best || state.score > (best.score || 0));
-    if (isRecord) {
-      writeBest({
-        score: state.score,
-        moves: state.moves,
-        combo: state.maxCombo,
-        at: new Date().toISOString(),
-      });
-      state.best = readBest();
-      if (typeof app.onRecord === 'function') app.onRecord();
-    }
-    state.isRecord = isRecord;
-    render();
+    const reveal = session.pick(index, { remainingSec: Math.max(0, remaining) });
+    if (!reveal) return;
+    afterReveal(reveal);
   }
 
-  function submitCurrent() {
-    if (!state || state.status !== 'playing' || state.aiThinking) return;
-    const prev = currentBrand();
-    const lastSyl = prev.name[prev.name.length - 1];
-    const res = engine.isValidMove(state.inputValue, lastSyl, {
-      used: state.used,
-      dueum: app.dueum,
-    });
-    if (!res.ok) {
-      state.feedback = { tone: 'error', text: res.message };
-      render({ focus: true, shake: true });
+  function handleTimeout() {
+    if (!session) return;
+    const st = session.state;
+    if (st.status !== 'playing' || st.phase !== 'choosing') return;
+    stopTimer();
+    remaining = 0;
+    const reveal = session.timeout();
+    if (!reveal) return;
+    afterReveal(reveal);
+  }
+
+  function afterReveal(reveal) {
+    render({ focus: !reveal.correct });
+    if (reveal.correct) {
+      if (active) scheduleAdvance(reveal.deadEnd ? ADVANCE_DEADEND_MS : ADVANCE_CORRECT_MS);
+    }
+  }
+
+  function scheduleAdvance(ms) {
+    clearPendingAdvance();
+    pendingAdvance = window.setTimeout(() => {
+      pendingAdvance = null;
+      doAdvance();
+    }, ms);
+  }
+
+  function doAdvance() {
+    if (!session) return;
+    const st = session.state;
+    if (st.phase !== 'revealed') return;
+    session.advance();
+    if (session.state.status === 'over') {
+      finishGame();
       return;
     }
-
-    const brand = res.brand;
-    const remainingSec = Math.max(0, state.remaining);
-    state.combo += 1;
-    state.maxCombo = Math.max(state.maxCombo, state.combo);
-    state.moves += 1;
-    const pts = engine.scoreChainMove({ brand, combo: state.combo, remainingSec });
-    state.score += pts.total;
-    state.lastPoints = pts;
-    state.used.add(brand.name);
-    state.chain.push({ brand, by: 'player', points: pts.total });
-    state.inputValue = '';
-    state.feedback = { tone: 'ok', text: `+${pts.total}점 · ${state.combo}콤보` };
-    state.hints = [];
-    state.hintsVisible = false;
-    state.revealedHints = new Set();
-    state.aiThinking = true;
-    stopTimer();
+    remaining = TURN_SECONDS;
     render();
+    if (active) startTimer();
+  }
 
-    const playerLast = brand.name[brand.name.length - 1];
-    pendingAi = window.setTimeout(() => {
-      pendingAi = null;
-      if (!state || state.status !== 'playing' || !state.aiThinking) return;
-      const aiBrand = engine.aiPick(playerLast, {
-        used: new Set(state.used),
-        dueum: app.dueum,
-        rng: Math.random,
+  function finishGame() {
+    stopTimer();
+    clearPendingAdvance();
+    const st = session.state;
+    const prevBest = readBest();
+    isRecord = st.score > 0 && (!prevBest || st.score > (prevBest.score || 0));
+    if (isRecord) {
+      writeBest({
+        score: st.score,
+        chained: st.correct,
+        maxCombo: st.maxCombo,
+        accuracy: session.accuracy(),
+        at: new Date().toISOString(),
       });
-      if (!aiBrand) {
-        // Player played a 한방 brand — the AI has no reply.
-        state.aiThinking = false;
-        state.remaining = Math.max(0, state.remaining);
-        finish('win');
-        return;
-      }
-      state.used.add(aiBrand.name);
-      state.chain.push({ brand: aiBrand, by: 'ai', points: 0 });
-      state.aiThinking = false;
-      state.remaining = TURN_SECONDS;
+      if (typeof app.onRecord === 'function') app.onRecord();
+    }
+    best = readBest();
+    render();
+    const panel = root.querySelector('.summary');
+    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 
-      const nextLast = aiBrand.name[aiBrand.name.length - 1];
-      const options = engine.candidatesFor(nextLast, { used: state.used, dueum: app.dueum });
-      if (options.length === 0) {
-        finish('stuck');
-        return;
-      }
-      state.feedback = null;
-      render({ focus: active });
-      if (active) startTimer();
-    }, AI_DELAY_MS);
+  function toggleDueum(checked) {
+    app.setDueum(checked);
+    if (session) session.setDueum(checked);
+    toast(checked ? '두음법칙 켜짐 · 다음 글자부터 적용돼요.' : '두음법칙 꺼짐 · 다음 글자부터 적용돼요.');
+    render();
   }
 
   // ---- rendering ---------------------------------------------------------
 
+  function heartsHTML(hearts, maxHearts) {
+    let out = '';
+    for (let i = 0; i < maxHearts; i += 1) {
+      out += `<span class="heart ${i < hearts ? '' : 'is-lost'}" aria-hidden="true">♥</span>`;
+    }
+    return out;
+  }
+
   function chainStripHTML() {
-    return state.chain.map((item, i) => {
+    const st = session.state;
+    return st.chain.map((item, i) => {
       const b = item.brand;
-      const isLatest = i === state.chain.length - 1;
-      const who = item.by === 'player' ? '나' : item.by === 'ai' ? 'AI' : '시작';
+      const isLatest = i === st.chain.length - 1;
+      const who = item.role === 'start' ? '시작'
+        : item.role === 'player' ? '나'
+          : item.role === 'bonus' ? '한방' : '정답';
       const dead = engine.isDeadEnd(b.name);
-      const points = item.by === 'player' && item.points
+      const points = item.role === 'player' && item.points
         ? `<span class="chain-points">+${item.points}</span>`
         : '';
+      const bonus = item.bonus
+        ? `<span class="oneshot-badge">한방 +${item.bonus}</span>`
+        : '';
+      const missed = item.role === 'missed'
+        ? '<span class="fooled-tag">놓침</span>'
+        : '';
       return `
-        <li class="chain-item chain-item--${item.by} ${isLatest ? 'is-latest' : ''}">
+        <li class="chain-item chain-item--${item.role} ${isLatest ? 'is-latest' : ''}">
           <div class="chain-rail"><span class="chain-avatar">${who}</span></div>
           <div class="chain-card">
             <div class="chain-card__top">
               <a class="chain-name" ${linkAttrs(b.url)} title="GenRank.com에서 보기">${esc(b.name)}<span class="chain-name__go" aria-hidden="true">↗</span></a>
-              ${points}
+              <span class="chain-badges">${missed}${bonus}${points}</span>
             </div>
             <div class="chain-card__meta">${metaHTML(b, { deadEnd: dead })}</div>
           </div>
@@ -257,59 +247,122 @@ export function mountChain(root, engine, app) {
     }).join('');
   }
 
-  function hintsHTML() {
-    const visible = state.hintsVisible && state.hints.length > 0;
-    const revealed = state.revealedHints.size;
-    const label = state.hints.length === 0
-      ? '힌트 보기'
-      : visible
-        ? `힌트 ${revealed}/${state.hints.length}`
-        : '힌트 다시 보기';
-    const chips = visible
-      ? state.hints.map((h, i) => {
-        const rev = state.revealedHints.has(i);
-        return `
-          <button type="button" class="hint-chip ${rev ? 'is-revealed' : ''}" data-action="hint-chip" data-index="${i}" title="${rev ? '입력창에 넣기' : '눌러서 정답 확인'}">
-            <span class="hint-chip__mask">${rev ? esc(h.name) : esc(maskBrandName(h.name))}</span>
-            <span class="hint-chip__meta">${rev ? '입력됨' : `${h.name.length}글자`}</span>
-          </button>`;
-      }).join('')
-      : '';
+  function promptHTML(turn) {
+    const target = turn.syllable;
     return `
-      <div class="hint-row">
-        <button type="button" class="ghost-chip" data-action="hint" ${state.aiThinking ? 'disabled' : ''}>${esc(label)}</button>
-        <div class="hint-chips">${chips}</div>
+      <div class="chain-prompt">
+        <div class="syllable-tile" aria-hidden="true">${esc(target)}</div>
+        <div class="prompt-copy">
+          <p class="eyebrow">삼지선다 · 진짜는 1개</p>
+          <p class="prompt-q"><strong>‘${esc(target)}’</strong>${roParticle(target)} 시작하는 진짜 브랜드는?</p>
+        </div>
+      </div>`;
+  }
+
+  function choicesHTML(turn, reveal) {
+    const revealed = Boolean(reveal);
+    return `<div class="choice-list ${revealed ? 'is-revealed' : ''}" role="group" aria-label="진짜 브랜드 고르기">${
+      turn.choices.map((choice, i) => {
+        const letter = choice.id;
+        if (!revealed) {
+          return `
+            <button type="button" class="choice-card" data-action="choose" data-index="${i}">
+              <span class="choice-letter" aria-hidden="true">${letter}</span>
+              <span class="choice-name">${esc(choice.name)}</span>
+              <span class="choice-go" aria-hidden="true">›</span>
+            </button>`;
+        }
+        const picked = reveal.pickedIndex === i;
+        const isReal = choice.isReal;
+        const cls = [
+          'choice-card',
+          'choice-card--revealed',
+          isReal ? 'is-real' : 'is-fake',
+          picked && !isReal ? 'is-picked-wrong' : '',
+          picked && isReal ? 'is-picked-right' : '',
+        ].filter(Boolean).join(' ');
+        const tag = isReal
+          ? '<span class="choice-tag choice-tag--real">진짜 ✓</span>'
+          : `<span class="choice-tag choice-tag--fake">짝푸${picked ? ' · 내 선택' : ''}</span>`;
+        const meta = isReal
+          ? `<span class="choice-meta">${esc(choice.brand.catName)} · GenRank #${esc(choice.brand.rank)} <span aria-hidden="true">↗</span></span>`
+          : '';
+        if (isReal) {
+          return `
+            <a class="${cls}" ${linkAttrs(choice.brand.url)} title="GenRank.com에서 보기">
+              <span class="choice-letter" aria-hidden="true">${letter}</span>
+              <span class="choice-body">
+                <span class="choice-name">${esc(choice.name)}</span>
+                ${meta}
+              </span>
+              ${tag}
+            </a>`;
+        }
+        return `
+          <div class="${cls}">
+            <span class="choice-letter" aria-hidden="true">${letter}</span>
+            <span class="choice-body">
+              <span class="choice-name">${esc(choice.name)}</span>
+            </span>
+            ${tag}
+          </div>`;
+      }).join('')
+    }</div>`;
+  }
+
+  function beatHTML(reveal) {
+    if (!reveal || !reveal.correct) return '';
+    if (reveal.deadEnd) {
+      return `
+        <div class="beat-banner beat-banner--bonus" role="status" aria-live="polite">
+          <strong>한방 보너스! +${reveal.bonus}</strong>
+          <span>‘${esc(reveal.real.name)}’ 뒤로 이을 브랜드가 없어요. 새 브랜드로 이어 가요!</span>
+        </div>`;
+    }
+    return `
+      <div class="beat-banner beat-banner--ok" role="status" aria-live="polite">
+        <strong>진짜! +${reveal.points}점</strong>
+        <span>${esc(reveal.real.name)} · ${session.state.combo}콤보</span>
+      </div>`;
+  }
+
+  function revealPanelHTML(reveal) {
+    if (!reveal || reveal.correct) return '';
+    const badge = reveal.timedOut ? '시간 초과 · 하트 -1' : '짝푸에 속았어요 · 하트 -1';
+    const title = `진짜는 ‘${esc(reveal.real.name)}’!`;
+    const desc = reveal.timedOut
+      ? `15초 안에 고르지 못했어요. 진짜 ‘${esc(reveal.real.name)}’의 끝 글자로 이어서 계속해요.`
+      : `‘${esc(reveal.pickedName)}’은(는) 짝푸였어요. 진짜 ‘${esc(reveal.real.name)}’의 끝 글자로 이어서 계속해요.`;
+    const next = reveal.gameOver ? '결과 보기' : '계속하기';
+    return `
+      <div class="reveal-panel is-miss">
+        <div class="reveal-head">
+          <span class="result-badge result-badge--miss">${badge}</span>
+          <h3 class="reveal-title">${title}</h3>
+          <p class="reveal-desc">${desc}</p>
+        </div>
+        ${brandCardHTML(reveal.real, engine, { label: '진짜 브랜드', tone: 'miss' })}
+        <div class="round-points is-zero">
+          <strong>하트 ${reveal.heartsLeft}/${session.state.maxHearts}</strong>
+          <span>${reveal.gameOver ? '하트를 모두 잃었어요. 결과를 확인해 보세요.' : '다음 문제에서 콤보를 다시 쌓아 보세요.'}</span>
+        </div>
+        <button type="button" class="primary-btn primary-btn--wide" data-action="advance">${next} <span aria-hidden="true">→</span></button>
       </div>`;
   }
 
   function playAreaHTML() {
-    const target = targetSyllable();
-    const fb = state.feedback;
-    const disabled = state.aiThinking ? 'disabled' : '';
+    const st = session.state;
+    const turn = st.turn;
+    const reveal = st.phase === 'revealed' ? st.reveal : null;
     return `
       <div class="play-area">
-        <div class="chain-prompt">
-          <div class="syllable-tile" aria-hidden="true">${esc(target)}</div>
-          <div class="prompt-copy">
-            <p class="eyebrow">${state.aiThinking ? 'AI 차례' : '이어야 할 시작 글자'}</p>
-            <p class="prompt-q"><strong>‘${esc(target)}’</strong>${roParticle(target)} 시작하는 브랜드?</p>
-          </div>
-        </div>
-        <form class="answer-form" id="chain-form" autocomplete="off" novalidate>
-          <div class="answer-field">
-            <input id="chain-input" class="answer-input" type="text" inputmode="text" enterkeyhint="done"
-              placeholder="${esc(target)}${roParticle(target)} 시작하는 브랜드"
-              maxlength="12" aria-label="브랜드 이름" autocomplete="off" autocapitalize="off" spellcheck="false"
-              value="${esc(state.inputValue)}" ${disabled} />
-            <ul class="suggest" id="chain-suggest" hidden></ul>
-          </div>
-          <button class="primary-btn" type="submit" ${disabled}>${state.aiThinking ? 'AI 차례…' : '잇기'}</button>
-        </form>
-        <p class="feedback ${fb ? 'is-visible' : ''}" id="chain-feedback" role="status" aria-live="polite" data-tone="${fb ? fb.tone : ''}">${esc(fb ? fb.text : '')}</p>
-        ${hintsHTML()}
+        ${promptHTML(turn)}
+        ${choicesHTML(turn, reveal)}
+        ${beatHTML(reveal)}
+        ${revealPanelHTML(reveal)}
         <div class="game-options">
           <label class="switch">
-            <input type="checkbox" id="chain-dueum" ${app.dueum ? 'checked' : ''} />
+            <input type="checkbox" id="game-dueum" ${app.dueum ? 'checked' : ''} />
             <span class="switch__track" aria-hidden="true"></span>
             <span class="switch__label">두음법칙 <em>리→이 · 로→노</em></span>
           </label>
@@ -319,34 +372,52 @@ export function mountChain(root, engine, app) {
   }
 
   function summaryHTML() {
-    const win = state.result === 'win';
-    const last = currentBrand();
-    const lastSyl = last.name[last.name.length - 1];
-    const badge = win ? '승리' : state.result === 'timeout' ? '시간 초과' : '막힘';
-    const title = win ? 'AI를 이겼어요!' : state.result === 'timeout' ? '시간 초과!' : '이을 브랜드가 없어요';
-    const desc = win
-      ? `‘${esc(last.name)}’ 뒤로 AI가 이을 브랜드를 찾지 못했어요.`
-      : state.result === 'timeout'
-        ? '30초 안에 이을 브랜드를 찾지 못했어요.'
-        : `‘${esc(last.name)}’의 끝 글자 ‘${esc(lastSyl)}’${roParticle(lastSyl)} 시작하는 브랜드가 이번 주 데이터에 없어요.`;
-    const shareText = engine.shareChainText({
-      result: win ? 'win' : 'lose',
-      streak: state.moves,
-      score: state.score,
-      chainLength: state.moves,
-    });
+    const st = session.state;
+    const acc = session.accuracy();
+    const fooled = session.fooledFake();
+    const shareText = session.shareText();
+    const title = `${st.correct}개 이은 기록 · ${formatNumber(st.score)}점`;
+    const desc = fooled
+      ? `짝푸 ‘${esc(fooled)}’에 속았어요. 다음엔 진짜를 골라 보세요!`
+      : '짝푸에 한 번도 안 속았어요. 완벽한 눈썰미!';
+    const bestScore = best && best.score ? best.score : 0;
+    const rows = st.history.map((row) => {
+      const iconMark = row.correct ? '✓' : row.timedOut ? '⏱' : '✕';
+      const tag = row.correct
+        ? (row.deadEnd ? '<span class="oneshot-badge">한방 +100</span>' : '')
+        : row.timedOut
+          ? '<span class="fooled-tag">시간 초과</span>'
+          : `<span class="fooled-tag">‘${esc(row.pickedName)}’에 속음</span>`;
+      const fakes = row.correct ? '' : `<small class="review-fakes">짝푸: ${esc(row.fakeNames.join(' · '))}</small>`;
+      return `
+        <li class="review-item ${row.correct ? 'is-correct' : 'is-miss'}">
+          <span class="review-mark" aria-hidden="true">${iconMark}</span>
+          <span class="review-flow">
+            <a class="review-answer" ${linkAttrs(row.real.url)} title="GenRank.com에서 보기">${esc(row.real.name)} ↗</a>
+            <span class="review-meta">${esc(row.real.catName)} · #${esc(row.real.rank)}</span>
+            ${tag}${fakes}
+          </span>
+          <span class="review-pts">${row.points + row.bonus > 0 ? `+${row.points + row.bonus}` : '0'}</span>
+        </li>`;
+    }).join('');
     return `
-      <div class="summary ${win ? 'summary--win' : 'summary--miss'}">
+      <div class="summary summary--done">
         <div class="summary__top">
-          <span class="result-badge ${win ? 'result-badge--win' : 'result-badge--miss'}">${badge}</span>
-          ${state.isRecord ? '<span class="record-badge">새 최고 기록</span>' : ''}
+          <span class="result-badge result-badge--miss">하트 소진</span>
+          ${isRecord ? '<span class="record-badge">새 최고 기록</span>' : ''}
         </div>
         <h2 class="summary__title">${title}</h2>
         <p class="summary__desc">${desc}</p>
-        <div class="summary-stats">
-          <div><span>점수</span><strong>${formatNumber(state.score)}</strong></div>
-          <div><span>이은 브랜드</span><strong>${state.moves}<small>개</small></strong></div>
-          <div><span>최고 콤보</span><strong>${state.maxCombo}<small>×</small></strong></div>
+        <div class="summary-stats summary-stats--4">
+          <div><span>이은 브랜드</span><strong>${st.correct}<small>개</small></strong></div>
+          <div><span>최고 콤보</span><strong>${st.maxCombo}<small>×</small></strong></div>
+          <div><span>정답률</span><strong>${acc}<small>%</small></strong></div>
+          <div><span>점수</span><strong>${formatNumber(st.score)}</strong></div>
+        </div>
+        <p class="summary__best">최고 기록 <b>${formatNumber(bestScore)}점</b></p>
+        <div class="review">
+          <p class="eyebrow">이어 온 브랜드 · 속은 짝푸</p>
+          <ol class="review-list">${rows}</ol>
         </div>
         <div class="share-box">
           <code class="share-box__text" id="chain-share-text">${esc(shareText)}</code>
@@ -358,21 +429,24 @@ export function mountChain(root, engine, app) {
       </div>`;
   }
 
-  function render({ focus = false, shake = false } = {}) {
-    if (!state) return;
-    const playing = state.status === 'playing';
-    const target = targetSyllable();
+  function render({ focus = false } = {}) {
+    if (!session) return;
+    const st = session.state;
+    const over = st.status === 'over';
     const html = `
-      <div class="game-card chain-card ${shake ? 'is-shaking' : ''}">
+      <div class="game-card chain-card">
         <div class="hud">
-          <div class="stat"><span class="stat__label">점수</span><strong class="stat__value" id="chain-score">${formatNumber(state.score)}</strong></div>
-          <div class="stat"><span class="stat__label">콤보</span><strong class="stat__value ${state.combo >= 2 ? 'is-hot' : ''}" id="chain-combo">${state.combo}<small>×</small></strong></div>
-          <div class="stat"><span class="stat__label">이은 브랜드</span><strong class="stat__value" id="chain-moves">${state.moves}</strong></div>
-          <div class="stat stat--timer"><span class="stat__label">남은 시간</span><strong class="stat__value" id="chain-time">${Math.max(0, Math.ceil(state.remaining))}<small>초</small></strong></div>
+          <div class="stat">
+            <span class="stat__label">하트</span>
+            <strong class="stat__value stat__value--hearts" id="game-hearts" aria-label="하트 ${st.hearts}/${st.maxHearts} 남음">${heartsHTML(st.hearts, st.maxHearts)}</strong>
+          </div>
+          <div class="stat"><span class="stat__label">점수</span><strong class="stat__value" id="game-score">${formatNumber(st.score)}</strong></div>
+          <div class="stat"><span class="stat__label">콤보</span><strong class="stat__value ${st.combo >= 2 ? 'is-hot' : ''}" id="game-combo">${st.combo}<small>×</small></strong></div>
+          <div class="stat stat--timer"><span class="stat__label">남은 시간</span><strong class="stat__value" id="game-time">${Math.max(0, Math.ceil(remaining))}<small>초</small></strong></div>
         </div>
-        <div class="timer-bar" aria-hidden="true"><span class="timer-bar__fill" id="chain-timer-fill"></span></div>
+        <div class="timer-bar" aria-hidden="true"><span class="timer-bar__fill" id="game-timer-fill"></span></div>
         <ol class="chain-strip" id="chain-strip" aria-label="이어 온 브랜드">${chainStripHTML()}</ol>
-        ${playing ? playAreaHTML() : summaryHTML()}
+        ${over ? summaryHTML() : playAreaHTML()}
       </div>`;
     root.innerHTML = html;
     syncTimerView();
@@ -381,47 +455,10 @@ export function mountChain(root, engine, app) {
       strip.scrollTop = strip.scrollHeight;
       strip.classList.toggle('is-scrolled', strip.scrollTop > 4);
     }
-    if (focus && playing) {
-      const input = root.querySelector('#chain-input');
-      if (input && !input.disabled) {
-        input.focus({ preventScroll: true });
-        const len = input.value.length;
-        try { input.setSelectionRange(len, len); } catch { /* noop */ }
-      }
+    if (focus) {
+      const btn = root.querySelector('.reveal-panel [data-action="advance"]');
+      if (btn) btn.focus({ preventScroll: true });
     }
-    if (shake) {
-      const card = root.querySelector('.chain-card');
-      if (card) {
-        window.setTimeout(() => card.classList.remove('is-shaking'), 400);
-      }
-    }
-    renderSuggestions();
-    void target;
-  }
-
-  function renderSuggestions() {
-    const ul = root.querySelector('#chain-suggest');
-    if (!ul || !state || state.status !== 'playing' || state.aiThinking) return;
-    const q = engine.normalize(state.inputValue);
-    if (!q) {
-      ul.hidden = true;
-      ul.innerHTML = '';
-      return;
-    }
-    const target = targetSyllable();
-    const cands = engine.candidatesFor(target, { used: state.used, dueum: app.dueum });
-    const matches = cands.filter((b) => b.name.startsWith(q) && b.name !== q).slice(0, 5);
-    if (matches.length === 0) {
-      ul.hidden = true;
-      ul.innerHTML = '';
-      return;
-    }
-    ul.innerHTML = matches.map((b) => `
-      <li><button type="button" class="suggest-item" data-suggest="${esc(b.name)}">
-        <strong>${esc(b.name)}</strong>
-        <span>${esc(b.catName)} · #${b.rank}</span>
-      </button></li>`).join('');
-    ul.hidden = false;
   }
 
   // ---- events ------------------------------------------------------------
@@ -430,32 +467,13 @@ export function mountChain(root, engine, app) {
     const actionEl = event.target.closest('[data-action]');
     if (actionEl && root.contains(actionEl)) {
       const action = actionEl.getAttribute('data-action');
-      if (action === 'hint') {
-        if (!state || state.status !== 'playing' || state.aiThinking) return;
-        if (state.hints.length === 0) {
-          const target = targetSyllable();
-          const hints = engine.hintsFor(target, { used: state.used, dueum: app.dueum, count: MAX_HINTS });
-          if (hints.length === 0) {
-            state.feedback = { tone: 'error', text: '지금은 이 글자로 이을 수 있는 브랜드가 없어요.' };
-            render();
-            return;
-          }
-          state.hints = hints;
-          state.hintsVisible = true;
-          state.revealedHints = new Set();
-        } else {
-          state.hintsVisible = !state.hintsVisible;
-        }
-        render({ focus: true });
+      if (action === 'choose') {
+        choose(Number(actionEl.getAttribute('data-index')));
         return;
       }
-      if (action === 'hint-chip') {
-        const idx = Number(actionEl.getAttribute('data-index'));
-        if (!state || !state.hints[idx]) return;
-        state.revealedHints.add(idx);
-        state.inputValue = state.hints[idx].name;
-        state.feedback = null;
-        render({ focus: true });
+      if (action === 'advance') {
+        clearPendingAdvance();
+        doAdvance();
         return;
       }
       if (action === 'restart') {
@@ -467,99 +485,38 @@ export function mountChain(root, engine, app) {
         copyToClipboard(text).then((ok) => {
           toast(ok ? '공유 문구를 복사했어요.' : '복사하지 못했어요. 문구를 길게 눌러 복사해 주세요.');
         });
-        return;
       }
-    }
-    const suggestEl = event.target.closest('[data-suggest]');
-    if (suggestEl && root.contains(suggestEl)) {
-      state.inputValue = suggestEl.getAttribute('data-suggest');
-      submitCurrent();
-    }
-  }
-
-  function onInput(event) {
-    if (event.target && event.target.id === 'chain-input') {
-      state.inputValue = event.target.value;
-      const fb = root.querySelector('#chain-feedback');
-      if (fb) {
-        fb.textContent = '';
-        fb.classList.remove('is-visible');
-        fb.setAttribute('data-tone', '');
-      }
-      renderSuggestions();
-    }
-  }
-
-  function onSubmit(event) {
-    if (event.target && event.target.id === 'chain-form') {
-      event.preventDefault();
-      submitCurrent();
     }
   }
 
   function onChange(event) {
-    if (event.target && event.target.id === 'chain-dueum' && state) {
-      const checked = event.target.checked;
-      if (!checked && state.status === 'playing') {
-        const target = targetSyllable();
-        const strictOptions = engine.candidatesFor(target, { used: state.used, dueum: false });
-        if (strictOptions.length === 0) {
-          app.setDueum(true);
-          state.feedback = {
-            tone: 'error',
-            text: `‘${target}’에서는 두음법칙을 끄면 이을 브랜드가 없어요.`,
-          };
-          render();
-          return;
-        }
-      }
-      app.setDueum(checked);
-      if (state.status === 'playing') {
-        state.hints = [];
-        state.hintsVisible = false;
-        state.revealedHints = new Set();
-        state.feedback = null;
-      }
-      render({ focus: state.status === 'playing' });
-    }
-  }
-
-  function onKeyDown(event) {
-    if (event.key === 'Escape') {
-      const ul = root.querySelector('#chain-suggest');
-      if (ul && !ul.hidden) {
-        ul.hidden = true;
-        event.stopPropagation();
-      }
+    if (event.target && event.target.id === 'game-dueum') {
+      toggleDueum(event.target.checked);
     }
   }
 
   root.addEventListener('click', onClick);
-  root.addEventListener('input', onInput);
-  root.addEventListener('submit', onSubmit);
   root.addEventListener('change', onChange);
-  root.addEventListener('keydown', onKeyDown);
-  root.addEventListener('scroll', (event) => {
-    const el = event.target;
-    if (el && el.id === 'chain-strip') {
-      el.classList.toggle('is-scrolled', el.scrollTop > 4);
-    }
-  }, true);
 
   // ---- external control --------------------------------------------------
 
   function setActive(next) {
     active = next;
-    if (!state) return;
+    if (!session) return;
     if (active) {
       render();
-      if (state.status === 'playing' && !state.aiThinking) startTimer();
+      const st = session.state;
+      if (st.status === 'playing' && st.phase === 'choosing') startTimer();
+      else if (st.status === 'playing' && st.phase === 'revealed' && st.reveal && st.reveal.correct) {
+        scheduleAdvance(st.reveal.deadEnd ? ADVANCE_DEADEND_MS : ADVANCE_CORRECT_MS);
+      }
     } else {
       pauseTimer();
+      clearPendingAdvance();
     }
   }
 
   newGame();
 
-  return { setActive, newGame, getState: () => state };
+  return { setActive, newGame, getState: () => session?.state || null };
 }

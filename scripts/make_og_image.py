@@ -2,6 +2,8 @@
 """
 Generate public/og-image.png (1200x630) for link previews.
 
+Showcases the single 삼지선다 끝말잇기 mode: 다이소? 다잇소? 다없소?
+
 Usage:
     python3 scripts/make_og_image.py [--font-dir /path/to/NotoSansKR/fonts]
 
@@ -13,7 +15,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -33,7 +34,11 @@ LINE_STRONG = (211, 205, 192)
 CORAL = (232, 76, 61)
 CORAL_DEEP = (201, 58, 44)
 CORAL_TINT = (253, 236, 233)
+CORAL_LINE = (246, 201, 194)
 EMERALD = (18, 128, 92)
+EMERALD_TINT = (230, 244, 238)
+EMERALD_LINE = (191, 224, 211)
+EMERALD_WASH = (247, 251, 249)
 PAPER_DEEP = (241, 236, 226)
 
 FONT_CANDIDATES = [
@@ -86,26 +91,23 @@ def draw_logo(img: Image.Image, x: int, y: int, size: int = 54) -> None:
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=PAPER)
 
 
-def draw_highlighted_word(draw: ImageDraw.ImageDraw, font, word: str, x: int, y_mid: int,
-                          mark: str, fill=INK, accent=CORAL_DEEP, tint=CORAL_TINT) -> int:
-    """Draw `word` where the first or last syllable gets a coral mark. Returns end x."""
-    if mark == "last":
-        head, tail = word[:-1], word[-1]
-    else:
-        head, tail = word[0], word[1:]
+def draw_word(draw: ImageDraw.ImageDraw, font, word: str, x: int, y_mid: int,
+              mark_index: int | None = None, fill=INK, accent=CORAL_DEEP, tint=CORAL_TINT) -> int:
+    """Draw `word`, optionally highlighting the syllable at `mark_index`. Returns end x."""
     asc, desc = font.getmetrics()
     text_h = asc + desc
     y_top = y_mid - text_h // 2
     cx = x
-    if head:
-        draw.text((cx, y_top), head, font=font, fill=fill)
-        cx += int(draw.textlength(head, font=font))
-    tw = draw.textlength(tail, font=font)
-    pad_x = 6
-    rounded(draw, (cx - pad_x, y_mid - text_h // 2 + 1, cx + tw + pad_x, y_mid + text_h // 2 - 1), 10, fill=tint)
-    draw.text((cx, y_top), tail, font=font, fill=accent)
-    cx += int(tw)
-    return cx + pad_x
+    for i, ch in enumerate(word):
+        tw = draw.textlength(ch, font=font)
+        if mark_index is not None and i == mark_index:
+            pad = 5
+            rounded(draw, (cx - pad, y_mid - text_h // 2 + 1, cx + tw + pad, y_mid + text_h // 2 - 1), 9, fill=tint)
+            draw.text((cx, y_top), ch, font=font, fill=accent)
+        else:
+            draw.text((cx, y_top), ch, font=font, fill=fill)
+        cx += int(tw)
+    return cx
 
 
 def main() -> None:
@@ -137,18 +139,18 @@ def main() -> None:
     d.text((x0 - 4, 168), "브랜드", font=f_title, fill=INK)
     d.text((x0 - 4, 282), "말잇기", font=f_title, fill=CORAL)
 
-    f_sub = F(med_p, 29)
-    d.text((x0, 430), f"{count:,}개 한국 브랜드로 잇는 두 가지 게임", font=f_sub, fill=INK_SOFT)
+    f_sub = F(med_p, 28)
+    d.text((x0, 430), f"{count:,}개 한국 브랜드로 노는 삼지선다 끝말잇기", font=f_sub, fill=INK_SOFT)
 
     # mode chips
     f_chip = F(bold_p, 22)
     chip_y = 490
-    chips = [("끝말잇기 vs AI", INK, CARD), ("중간말잇기 5라운드", CARD, CORAL_DEEP)]
+    chips = [("진짜 1개 vs 짝푸 2개", INK, CARD, None), ("하트 3개 · 15초", CORAL_DEEP, CARD, LINE_STRONG)]
     cx = x0
-    for label, bg, fg in chips:
+    for label, fg, bg, outline in chips:
         tw = d.textlength(label, font=f_chip)
         w = int(tw) + 40
-        rounded(d, (cx, chip_y, cx + w, chip_y + 46), 23, fill=bg, outline=None if bg != CARD else LINE_STRONG, width=2)
+        rounded(d, (cx, chip_y, cx + w, chip_y + 46), 23, fill=bg, outline=outline, width=2 if outline else 0)
         d.text((cx + 20, chip_y + 9), label, font=f_chip, fill=fg)
         cx += w + 12
 
@@ -156,57 +158,76 @@ def main() -> None:
     rounded(d, (x0, 574, x0 + 10, 584), 3, fill=CORAL)
     d.text((x0 + 20, 566), f"데이터 출처: GenRank.com (한국어 인덱스 · {week_start} 주간)", font=f_attr, fill=MUTED)
 
-    # --- right board graphic ---------------------------------------------
+    # --- right board: 삼지선다 choice cards -------------------------------
     bx, bw = 706, 410
-    tile_h = 108
-    gap = 20
-    by = 80
-    f_role = F(med_p, 18)
+
+    f_head = F(bold_p, 24)
+    d.text((bx + 4, 86), "3개 중 진짜 브랜드는?", font=f_head, fill=INK)
+    # 15초 pill on the right of the header
+    f_pill = F(bold_p, 18)
+    pill_label = "15초"
+    pw = int(d.textlength(pill_label, font=f_pill)) + 26
+    rounded(d, (bx + bw - pw - 4, 84, bx + bw - 4, 84 + 34), 17, fill=CORAL_TINT, outline=CORAL_LINE, width=2)
+    d.text((bx + bw - 4 - pw // 2 - 13, 91), pill_label, font=f_pill, fill=CORAL_DEEP)
+
+    card_h = 94
+    gap = 14
+    top = 138
+    f_letter = F(bold_p, 22)
     f_word = F(bold_p, 40)
-    f_q = F(bold_p, 50)
-    f_conn = F(bold_p, 18)
+    f_tag = F(bold_p, 17)
 
-    def tile(y, role, y_role_offset=14):
-        rounded(d, (bx, y, bx + bw, y + tile_h), 22, fill=CARD, outline=LINE, width=2)
-        d.text((bx + 24, y + y_role_offset), role, font=f_role, fill=MUTED)
+    # A = 진짜 다이소, B = 짝푸 다잇소, C = 짝푸 다없소
+    cards = [
+        {"letter": "A", "word": "다이소", "mark": None, "real": True},
+        {"letter": "B", "word": "다잇소", "mark": 1, "real": False},
+        {"letter": "C", "word": "다없소", "mark": 1, "real": False},
+    ]
 
-    # left tile: 이케아 (last syllable highlighted)
-    tile(by, "왼쪽 브랜드", y_role_offset=12)
-    d.text((bx + bw - 44, by + 14), "↗", font=F(med_p, 22), fill=MUTED)
-    draw_highlighted_word(d, f_word, "이케아", bx + 24, by + 73, "last")
+    for idx, card in enumerate(cards):
+        y = top + idx * (card_h + gap)
+        if card["real"]:
+            rounded(d, (bx, y, bx + bw, y + card_h), 20, fill=EMERALD_WASH, outline=EMERALD, width=3)
+        else:
+            rounded(d, (bx, y, bx + bw, y + card_h), 20, fill=CARD, outline=LINE_STRONG, width=2)
 
-    # connector 1
-    c1y = by + tile_h + gap // 2 + 2
-    d.line((bx + 30, c1y, bx + bw // 2 - 74, c1y), fill=LINE_STRONG, width=2)
-    d.text((bx + bw // 2, c1y), "‘아’로 시작", font=f_conn, fill=INK_SOFT, anchor="mm")
-    d.line((bx + bw // 2 + 74, c1y, bx + bw - 30, c1y), fill=LINE_STRONG, width=2)
+        # letter circle
+        cx_c = bx + 40
+        cy_c = y + card_h // 2
+        r = 20
+        if card["real"]:
+            d.ellipse((cx_c - r, cy_c - r, cx_c + r, cy_c + r), fill=EMERALD)
+            d.text((cx_c, cy_c), card["letter"], font=f_letter, fill=CARD, anchor="mm")
+        else:
+            d.ellipse((cx_c - r, cy_c - r, cx_c + r, cy_c + r), fill=PAPER_DEEP)
+            d.text((cx_c, cy_c), card["letter"], font=f_letter, fill=INK_SOFT, anchor="mm")
 
-    # middle blank tile
-    m_y = by + tile_h + gap + 12
-    rounded(d, (bx, m_y, bx + bw, m_y + tile_h), 22, fill=PAPER_DEEP, outline=LINE_STRONG, width=2)
-    d.text((bx + bw // 2, m_y + 26), "가운데 정답", font=f_role, fill=MUTED, anchor="mm")
-    d.text((bx + bw // 2, m_y + 62), "?", font=f_q, fill=CORAL, anchor="mm")
+        # brand name
+        draw_word(d, f_word, card["word"], bx + 74, y + card_h // 2 + 2,
+                  mark_index=card["mark"] if not card["real"] else None,
+                  fill=INK, accent=CORAL_DEEP, tint=CORAL_TINT)
 
-    # connector 2
-    c2y = m_y + tile_h + gap // 2 + 2
-    d.line((bx + 30, c2y, bx + bw // 2 - 60, c2y), fill=LINE_STRONG, width=2)
-    d.text((bx + bw // 2, c2y), "‘소’로 끝", font=f_conn, fill=INK_SOFT, anchor="mm")
-    d.line((bx + bw // 2 + 60, c2y, bx + bw - 30, c2y), fill=LINE_STRONG, width=2)
+        # tag pill
+        tag = "진짜 ✓" if card["real"] else "짝푸"
+        tw = d.textlength(tag, font=f_tag)
+        tw_box = int(tw) + 26
+        tx0 = bx + bw - tw_box - 20
+        ty0 = y + card_h // 2 - 15
+        if card["real"]:
+            rounded(d, (tx0, ty0, tx0 + tw_box, ty0 + 30), 15, fill=EMERALD_TINT, outline=EMERALD_LINE, width=2)
+            d.text((tx0 + tw_box // 2, ty0 + 15), tag, font=f_tag, fill=EMERALD, anchor="mm")
+        else:
+            rounded(d, (tx0, ty0, tx0 + tw_box, ty0 + 30), 15, fill=CORAL_TINT, outline=CORAL_LINE, width=2)
+            d.text((tx0 + tw_box // 2, ty0 + 15), tag, font=f_tag, fill=CORAL_DEEP, anchor="mm")
 
-    # right tile: 다이소 (first syllable highlighted)
-    r_y = m_y + tile_h + gap + 12
-    tile(r_y, "오른쪽 브랜드", y_role_offset=12)
-    d.text((bx + bw - 44, r_y + 14), "↗", font=F(med_p, 22), fill=MUTED)
-    draw_highlighted_word(d, f_word, "다이소", bx + 24, r_y + 73, "first")
-
-    # small solved-stamp under board
-    stamp = "정답 예시: 이케아 → 아고다 → 다이소"
-    f_stamp = F(med_p, 19)
-    sw = int(d.textlength(stamp, font=f_stamp)) + 36
-    sy = r_y + tile_h + 22
-    if sy + 38 < H - 40:
+    # solved stamp under the cards
+    stamp = "진짜는 ‘다이소’! 짝푸는 ‘다잇소’ · ‘다없소’"
+    f_stamp = F(med_p, 17)
+    sw = int(d.textlength(stamp, font=f_stamp)) + 34
+    sy = top + 3 * card_h + 2 * gap + 20
+    if sy + 38 < H - 44:
         rounded(d, (bx + (bw - sw) // 2, sy, bx + (bw + sw) // 2, sy + 38), 19,
-                fill=(230, 244, 238), outline=(191, 224, 211), width=2)
+                fill=EMERALD_TINT, outline=EMERALD_LINE, width=2)
         d.text((bx + bw // 2, sy + 19), stamp, font=f_stamp, fill=EMERALD, anchor="mm")
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
