@@ -1,0 +1,17 @@
+# dependencies & build output
+node_modules/
+dist/
+.vite/
+
+# environment / secrets (never commit)
+.env
+.env.*
+!.env.example
+
+# raw API metadata — re-fetched by scripts/fetch_snapshot.py when missing
+data/raw_categories.json
+
+# temp verification captures
+verification/_*
+*.log
+.DS_Store

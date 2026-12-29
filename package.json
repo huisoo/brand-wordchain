@@ -1,0 +1,22 @@
+{
+  "name": "brand-wordchain",
+  "version": "0.1.0",
+  "private": true,
+  "description": "브랜드 말잇기 — GenRank 주간 랭킹으로 노는 끝말잇기 · 중간말잇기 (GenRank.com Dev Contest 2027)",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/engine.test.mjs",
+    "data": "python3 scripts/build_game_data.py",
+    "og": "python3 scripts/make_og_image.py",
+    "verify": "python3 scripts/verify_ui.py"
+  },
+  "devDependencies": {
+    "vite": "^6.4.6"
+  }
+}
