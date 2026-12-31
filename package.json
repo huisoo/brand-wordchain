@@ -1,8 +1,8 @@
 {
   "name": "brand-wordchain",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "브랜드 말잇기 — GenRank 주간 랭킹으로 노는 삼지선다 끝말잇기 (GenRank.com Dev Contest 2027)",
+  "description": "브랜드 말잇기 — GenRank 주간 랭킹으로 노는 삼지선다 끝말잇기 · 직장인·취준생 오늘의 5문제 · 내 브랜드 최장 체인 계산기 (GenRank.com Dev Contest 2027)",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -11,12 +11,14 @@
     "dev": "vite",
     "build": "vite build && node scripts/prerender.mjs",
     "preview": "vite preview",
-    "test": "node --test tests/engine.test.mjs tests/v2.test.mjs tests/v3.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/v2.test.mjs tests/v3.test.mjs tests/v4.test.mjs",
     "data": "python3 scripts/build_game_data.py",
     "og": "python3 scripts/make_og_image.py",
     "verify": "python3 scripts/verify_ui.py",
     "verify:v2": "python3 scripts/verify_v2.py",
-    "verify:v3": "python3 scripts/verify_v3.py"
+    "verify:v3": "python3 scripts/verify_v3.py",
+    "verify:seo": "node scripts/verify_seo.mjs",
+    "verify:v4": "python3 scripts/verify_v4.py"
   },
   "devDependencies": {
     "vite": "^6.4.6"

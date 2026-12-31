@@ -160,6 +160,77 @@ export function applyDailyResult(record, dateKey, result) {
   };
 }
 
+/**
+ * Streak that is still alive on `dateKey`: the stored streak counts only when the last
+ * completion was today or yesterday (KST). A gap of 2+ days resets the visible streak to 0.
+ */
+export function effectiveStreak(record, dateKey = kstDateKey()) {
+  if (!record || !record.lastDate || !(record.streak > 0)) return 0;
+  if (record.lastDate === dateKey) return record.streak;
+  if (record.lastDate === previousDateKey(dateKey)) return record.streak;
+  return 0;
+}
+
+const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** '2026-12-31' → { month: 12, day: 31, weekday: '목', label: '12월 31일 목요일' }. */
+export function kstDateLabel(dateKey) {
+  const [y, m, d] = String(dateKey || '').split('-').map(Number);
+  if (!y || !m || !d) return { label: '', short: '' };
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const wd = WEEKDAYS_KO[dt.getUTCDay()] || '';
+  return {
+    year: y,
+    month: m,
+    day: d,
+    weekday: wd,
+    short: `${m}/${d}`,
+    label: `${m}월 ${d}일 ${wd}요일`,
+  };
+}
+
+/** Deterministic seed for the day's theme (category + recommended brand). */
+export function dailyThemeSeed(dateKey) {
+  return `theme:${dateKey}`;
+}
+
+/**
+ * 오늘의 테마 — a deterministic daily category + one recognizable brand from it.
+ * Same dateKey + same dataset → always the same theme; the next day picks a new one.
+ * Enough categories exist that consecutive days almost always differ.
+ */
+export function pickDailyTheme(engine, dateKey = kstDateKey()) {
+  const byCat = new Map();
+  for (const b of engine.brands) {
+    const key = b.catName || '기타';
+    const arr = byCat.get(key);
+    if (arr) arr.push(b);
+    else byCat.set(key, [b]);
+  }
+  const pool = [...byCat.entries()]
+    .filter(([, arr]) => arr.length >= 8)
+    .sort((a, b) => b[1].length - a[1].length || String(a[0]).localeCompare(String(b[0])))
+    .slice(0, 16);
+  if (pool.length === 0) return null;
+  const rng = createRng(dailyThemeSeed(dateKey));
+  const [catName, catBrands] = pool[Math.floor(rng() * pool.length) % pool.length];
+  const ranked = catBrands
+    .slice()
+    .sort((a, b) => (b.score || 0) - (a.score || 0) || (a.rank || 999) - (b.rank || 999) || a.name.localeCompare(b.name));
+  const top = ranked.slice(0, Math.min(5, ranked.length));
+  const brand = top[Math.floor(rng() * top.length) % top.length];
+  const date = kstDateLabel(dateKey);
+  return {
+    dateKey,
+    dateLabel: date.label,
+    dateShort: date.short,
+    category: catName,
+    categoryCount: catBrands.length,
+    brand,
+    seed: dailyThemeSeed(dateKey),
+  };
+}
+
 export function dailyShareText(dateKey, result, streak) {
   const lines = [
     `브랜드 말잇기 오늘의 5문제 · ${dateKey}`,

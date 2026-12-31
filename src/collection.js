@@ -161,3 +161,35 @@ export function searchBrands(brands, query = '', limit = 20) {
   matches.sort((a, b) => (b.score || 0) - (a.score || 0) || a.name.localeCompare(b.name));
   return { rows: matches.slice(0, limit), total: matches.length };
 }
+
+/** Well-known short brands offered as one-tap suggestions in empty states. */
+export const POPULAR_PICK_NAMES = ['다이소', '토스', '스타벅스', '무신사', '이케아', '올리브영', '쿠팡', '나이키'];
+
+/**
+ * Popular brands for empty-state suggestion buttons: a curated famous list first
+ * (only brands present in this week's snapshot), then the highest weekly-score short names.
+ * Deterministic for a given dataset.
+ */
+export function popularBrands(brands, limit = 5) {
+  const byName = new Map((brands || []).map((b) => [b.name, b]));
+  const picked = [];
+  const used = new Set();
+  for (const name of POPULAR_PICK_NAMES) {
+    const b = byName.get(name);
+    if (!b || used.has(name)) continue;
+    used.add(name);
+    picked.push(b);
+    if (picked.length >= limit) break;
+  }
+  if (picked.length < limit) {
+    const rest = (brands || [])
+      .filter((b) => !used.has(b.name) && b.name.length >= 2 && b.name.length <= 4)
+      .sort((a, b) => (b.score || 0) - (a.score || 0) || a.name.localeCompare(b.name));
+    for (const b of rest) {
+      if (picked.length >= limit) break;
+      used.add(b.name);
+      picked.push(b);
+    }
+  }
+  return picked;
+}

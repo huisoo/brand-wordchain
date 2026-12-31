@@ -8,30 +8,40 @@ import {
   COLLECTION_KEY,
   collectionSummary,
   parseCollection,
+  popularBrands,
   recordResult,
 } from './collection.js';
 import {
   DAILY_STORAGE_KEY,
   applyDailyResult,
   createEmptyDailyRecord,
+  effectiveStreak,
+  formatCountdown,
+  kstDateKey,
+  msUntilNextKstMidnight,
   parseDailyRecord,
+  pickDailyTheme,
 } from './daily.js';
 import { createCollectionView, brandHref } from './ui/collection.js';
 import { createInsightsView } from './ui/insights.js';
+import { createChainCalcView } from './ui/chain-calc.js';
+import { retentionCardHTML, quickCardsHTML } from './ui/retention.js';
 import { parseChallengeQuery } from './challenge.js';
-import { computeGraphReport } from './graph-report.js';
+import { buildBrandGraph, computeGraphReport } from './graph-report.js';
+import { parseChainQuery } from './chain-calc.js';
 
 const appEl = document.getElementById('app');
 
 const DUEUM_KEY = 'bw:dueum';
 const GENRANK_URL = 'https://www.genrank.com/ko-kr';
 const API_DOCS_URL = 'https://www.genrank.com/data/api';
-const TABS = ['play', 'daily', 'collection', 'data'];
+const TABS = ['play', 'daily', 'collection', 'chain', 'data'];
 
 let dataset = null;
 let engine = null;
 let insights = null;
 let graphReport = null;
+let calcGraph = null;
 let challengeQuery = null;
 let playTabChallenge = false;
 let dueumOn = readStoredBool(DUEUM_KEY, true);
@@ -41,6 +51,10 @@ let gameCtrl = null;
 let dailyCtrl = null;
 let collectionView = null;
 let insightsView = null;
+let chainView = null;
+let pendingChainBrand = null;
+let retentionTicker = null;
+let retentionDay = null;
 let currentTab = 'play';
 let collection = parseCollection(null);
 let dailyRecord = createEmptyDailyRecord();
@@ -124,6 +138,10 @@ const app = {
     if (!graphReport && dataset && engine) graphReport = computeGraphReport(dataset, { engine });
     return graphReport;
   },
+  getCalcGraph() {
+    if (!calcGraph && engine) calcGraph = buildBrandGraph(engine);
+    return calcGraph;
+  },
   onResolve({ brand, correct, timedOut, deadEnd }) {
     collection = recordResult(collection, brand, {
       correct,
@@ -133,11 +151,13 @@ const app = {
     });
     saveCollection();
     updateCollectionBadge();
+    refreshRetention();
     renderSide();
   },
   onDailyComplete({ dateKey, correct, total, score, pattern }) {
     dailyRecord = applyDailyResult(dailyRecord, dateKey, { correct, total, score, pattern });
     saveDaily();
+    refreshRetention();
     return dailyRecord;
   },
   getDailyRecord() {
@@ -148,6 +168,14 @@ const app = {
   },
   switchTab(tab) {
     switchTab(tab);
+  },
+  openChainCalc(name = null) {
+    let target = name;
+    if (!target && engine) {
+      target = engine.getBrand('다이소') ? '다이소' : popularBrands(engine.brands, 1)[0]?.name || null;
+    }
+    pendingChainBrand = target;
+    switchTab('chain');
   },
   requestInfinite() {
     if (playTabChallenge || challengeQuery) {
@@ -238,14 +266,20 @@ function renderShell() {
       </header>
 
       <p class="hero-intro"><strong>출근길 30초</strong> · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기</p>
+      <p class="hero-target">출근길 3분, 직장인·취준생이 브랜드 감각을 깨우는 오늘의 5문제</p>
       <p class="hero-sub">아는 줄 알았던 브랜드의 진짜 이름 찾기 · 친구와 같은 5문제 대결</p>
       ${tabsHTML()}
+      <div id="home-extras">
+        ${retentionCardHTML(retentionData())}
+        ${quickCardsHTML()}
+      </div>
 
       <main class="layout">
         <section class="game-col">
           <div id="panel-game" class="mode-panel" role="tabpanel" aria-labelledby="tab-play"></div>
           <div id="panel-daily" class="mode-panel" role="tabpanel" aria-labelledby="tab-daily" hidden></div>
           <div id="panel-collection" class="mode-panel" role="tabpanel" aria-labelledby="tab-collection" hidden></div>
+          <div id="panel-chain" class="mode-panel" role="region" aria-label="최장 체인 계산기" hidden></div>
           <div id="panel-data" class="mode-panel" role="tabpanel" aria-labelledby="tab-data" hidden></div>
         </section>
         <aside class="side-col" id="side-col" aria-label="이번 주 데이터"></aside>
@@ -264,6 +298,44 @@ function renderShell() {
   renderSide();
   updateCollectionBadge();
   updatePlayTabLabel();
+  startRetentionTicker();
+}
+
+// ---- 첫 화면 리텐션 카드 (연속 도전 · 도감 수집률 · 다음 문제 카운트다운 · 오늘의 테마) ----
+
+function retentionData(now = Date.now()) {
+  const today = kstDateKey(now);
+  retentionDay = today;
+  return {
+    theme: pickDailyTheme(engine, today),
+    streak: effectiveStreak(dailyRecord, today),
+    collection: collectionSummary(collection, engine.count),
+    countdown: formatCountdown(msUntilNextKstMidnight(now)),
+  };
+}
+
+function refreshRetention() {
+  if (!engine || !document.querySelector('[data-retention-card]')) return;
+  const holder = document.createElement('div');
+  holder.innerHTML = retentionCardHTML(retentionData());
+  const next = holder.firstElementChild;
+  const prev = document.querySelector('[data-retention-card]');
+  if (next && prev) prev.replaceWith(next);
+}
+
+function startRetentionTicker() {
+  if (retentionTicker) clearInterval(retentionTicker);
+  retentionTicker = window.setInterval(() => {
+    const now = Date.now();
+    if (kstDateKey(now) !== retentionDay) {
+      refreshRetention();
+      return;
+    }
+    const text = formatCountdown(msUntilNextKstMidnight(now));
+    document.querySelectorAll('[data-retention-countdown]').forEach((el) => {
+      if (el.textContent !== text) el.textContent = text;
+    });
+  }, 1000);
 }
 
 function renderSide() {
@@ -351,11 +423,14 @@ function switchTab(tab, { updateHash = true } = {}) {
     play: document.getElementById('panel-game'),
     daily: document.getElementById('panel-daily'),
     collection: document.getElementById('panel-collection'),
+    chain: document.getElementById('panel-chain'),
     data: document.getElementById('panel-data'),
   };
   for (const [key, el] of Object.entries(panels)) {
     if (el) el.hidden = key !== tab;
   }
+  const homeExtras = document.getElementById('home-extras');
+  if (homeExtras) homeExtras.hidden = tab !== 'play';
 
   if (tab === 'play') {
     if (dailyCtrl) dailyCtrl.setActive(false);
@@ -371,6 +446,21 @@ function switchTab(tab, { updateHash = true } = {}) {
     if (gameCtrl) gameCtrl.setActive(false);
     if (dailyCtrl) dailyCtrl.setActive(false);
     if (collectionView) collectionView.render();
+  } else if (tab === 'chain') {
+    if (gameCtrl) gameCtrl.setActive(false);
+    if (dailyCtrl) dailyCtrl.setActive(false);
+    if (!chainView && panels.chain) {
+      chainView = createChainCalcView(panels.chain, engine, app, () => app.getCalcGraph());
+    }
+    if (chainView) {
+      if (pendingChainBrand) {
+        chainView.render();
+        chainView.openFromQuery(pendingChainBrand);
+      } else {
+        chainView.open(null);
+      }
+      pendingChainBrand = null;
+    }
   } else if (tab === 'data') {
     if (gameCtrl) gameCtrl.setActive(false);
     if (dailyCtrl) dailyCtrl.setActive(false);
@@ -380,7 +470,10 @@ function switchTab(tab, { updateHash = true } = {}) {
   updateCollectionBadge();
   if (updateHash) {
     try {
-      const base = `${location.pathname}${location.search}`;
+      const url = new URL(location.href);
+      if (tab !== 'chain') url.searchParams.delete('chain');
+      const search = url.searchParams.toString();
+      const base = `${url.pathname}${search ? `?${search}` : ''}`;
       if (tab === 'play') {
         history.replaceState(null, '', base);
       } else {
@@ -427,14 +520,17 @@ function infoModalHTML() {
             </ul>
           </section>
           <section class="info-section">
-            <h3>새 기능 <span class="info-tag">오늘의 5문제 · 내 도감 · 이번 주 데이터</span></h3>
+            <h3>새 기능 <span class="info-tag">오늘의 5문제 · 최장 체인 계산기 · 내 도감 · 이번 주 데이터</span></h3>
             <ul class="info-list">
+              <li><b>첫 화면 리텐션 카드</b>: <b>연속 도전일</b>, <b>내 도감 수집률(N/1,320)</b>, <b>다음 오늘의 문제까지 남은 시간</b>, <b>오늘의 날짜·테마</b>(매일 바뀌는 시드 기반 추천 카테고리·브랜드)가 첫 화면에 바로 보입니다. 아래 두 미니 카드로 <b>최장 체인 계산기</b>와 <b>그래프 발견 리포트 5종</b>으로 바로 갈 수 있어요.</li>
+              <li><b>내 브랜드 최장 체인 계산기</b>: 브랜드 1개를 검색해 고르면 그 브랜드에서 출발하는 <b>가장 긴 끝말잇기 경로</b>(최대 8개 카드 + 전체 길이), 끝나는 <b>블랙홀 글자</b>, <b>도달 가능한 브랜드 수</b>, 전체에서 <b>상위 N%</b>를 즉시 계산해요. <code>/?chain=브랜드</code> 링크나 공유 문구로 친구에게 바로 보낼 수 있고, 결과가 0건이면 인기 브랜드 추천과 초기화 버튼이 나와요.</li>
               <li><b>오늘의 5문제</b>: KST 날짜로 정해지는 5문제 데일리 스프린트. 하루 한 번 풀면 <b>연속 도전 일수</b>가 쌓이고, 결과를 <code>🟩🟥</code> 이모지 그리드로 공유할 수 있어요. 다음 날 자정(KST)까지 남은 시간이 카운트다운으로 보입니다.</li>
               <li><b>내 브랜드 도감</b>: 플레이하며 만난 진짜 브랜드를 이 기기(localStorage)에 기록합니다. 맞히면 마스터, 틀리면 속음, 끝 글자로 이을 브랜드가 없으면 한방으로 모아요. 카드를 누르면 브랜드별 도감 페이지(<code>/b/브랜드</code>)로 이동합니다.</li>
               <li><b>이번 주 데이터</b>: 이번 주 스냅샷에서 계산한 순위 상승 TOP 5, 가장 많이 끝나는/시작하는 글자 허브, 카테고리 분포를 보여 주고, 1,320개 브랜드를 바로 검색할 수 있어요.</li>
               <li><b>이번 주 발견 리포트</b>: 1,320개 브랜드를 ‘끝 글자 → 첫 글자’ 그래프로 놓고 계산한 발견 5가지 — 최장 체인(현재 스냅샷 기준 최대 100개 이상), 블랙홀 글자, 도달 불가 브랜드, 카테고리별 한방 비율, 점수 상위 10% vs 나머지 90% 비교를 숫자와 링크로 보여 줘요.</li>
               <li><b>친구 도전장</b>: 결과 화면의 <b>친구에게 같은 문제 보내기</b>가 <code>/?challenge=시드&amp;target=점수</code> 링크를 복사합니다. 친구가 열면 같은 5문제(날짜 시드는 오늘의 5문제와 동일)를 풀고 목표 점수와 비교해 <b>승리·무승부·재도전</b>을 확인하며, 내 점수로 도전장을 다시 보낼 수 있어요. 서버·로그인 없이 URL만으로 동작합니다.</li>
-              <li><b>결과 화면</b>: 한 판이 끝나면 <b>틀린 브랜드 다시 도전</b>, <b>약한 카테고리 집중 도전</b>, <b>오늘의 5문제</b>로 바로 이어 갈 수 있고, 이번 판에 나온 브랜드로 발견한 실제 데이터(최고 상승·한방·최다 카테고리·이어 치기 후보)를 숫자와 링크로 확인할 수 있어요.</li>
+              <li><b>결과 화면 퍼널</b>: 한 판이 끝나면 ① <b>친구 도전장 보내기(내 점수)</b> 또는 <b>이 체인 공유하기</b>가 가장 눈에 띄는 기본 행동이고, ② 오답이 있으면 <b>틀린 문제 다시 풀기</b>, 없으면 <b>방금 본 브랜드로 체인 계산</b>, ③ 오늘 발견한 브랜드의 <b>GenRank에서 보기</b>·<b>발견 리포트 전체 보기</b> 링크로 이어집니다.</li>
+              <li><b>결과 화면</b>: 한 판이 끝나면 <b>틀린 문제 다시 풀기</b>, <b>약한 카테고리 집중 도전</b>, <b>오늘의 5문제</b>로 바로 이어 갈 수 있고, 이번 판에 나온 브랜드로 발견한 실제 데이터(최고 상승·한방·최다 카테고리·이어 치기 후보)를 숫자와 링크로 확인할 수 있어요.</li>
             </ul>
           </section>
           <section class="info-section">
@@ -499,6 +595,10 @@ document.addEventListener('click', (event) => {
     switchTab('data');
     return;
   }
+  if (event.target.closest('[data-open-chain]')) {
+    app.openChainCalc(null);
+    return;
+  }
   if (event.target.closest('[data-open-info]')) {
     openInfoModal();
     return;
@@ -531,7 +631,7 @@ document.addEventListener('visibilitychange', updateActiveController);
 window.addEventListener('hashchange', () => {
   if (!engine) return;
   const h = (location.hash || '').replace('#', '');
-  if (['daily', 'collection', 'data'].includes(h)) switchTab(h, { updateHash: false });
+  if (['daily', 'collection', 'chain', 'data'].includes(h)) switchTab(h, { updateHash: false });
   else if (!h) switchTab('play', { updateHash: false });
 });
 
@@ -554,16 +654,22 @@ async function boot() {
     loadLocalState();
     renderShell();
     challengeQuery = parseChallengeQuery(location.search);
+    const chainQuery = parseChainQuery(location.search);
     if (challengeQuery) {
       mountController(false);
       updateActiveController();
       switchTab('play', { updateHash: false });
       gameCtrl.startChallenge(challengeQuery);
+    } else if (chainQuery) {
+      mountController(true);
+      updateActiveController();
+      pendingChainBrand = chainQuery;
+      switchTab('chain', { updateHash: false });
     } else {
       mountController(true);
       updateActiveController();
       const hash = (location.hash || '').replace('#', '');
-      if (['daily', 'collection', 'data'].includes(hash)) switchTab(hash, { updateHash: false });
+      if (['daily', 'collection', 'chain', 'data'].includes(hash)) switchTab(hash, { updateHash: false });
       else switchTab('play', { updateHash: false });
     }
     scheduleGraphReport();

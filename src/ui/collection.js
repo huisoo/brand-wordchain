@@ -6,8 +6,10 @@ import {
   collectionCategories,
   collectionSummary,
   filterCollection,
+  popularBrands,
 } from '../collection.js';
 import { esc, linkAttrs } from './dom.js';
+import { emptyStateHTML } from './empty.js';
 
 const PAGE_SIZE = 40;
 
@@ -38,13 +40,16 @@ export function createCollectionView(root, engine, app) {
 
     if (rows.length === 0) {
       const q = state.query.trim();
-      wrap.innerHTML = `
-        <div class="empty-state empty-state--filter" role="status">
-          <span class="empty-state__icon" aria-hidden="true">🔍</span>
-          <strong class="empty-state__title">조건에 맞는 브랜드가 없어요</strong>
-          <p class="empty-state__desc">${q ? `‘${esc(q)}’ 검색 결과가 없어요. ` : ''}아직 만나지 않은 브랜드일 수도 있어요. 도감에는 플레이하며 만난 진짜 브랜드만 쌓여요.</p>
-          <button type="button" class="secondary-btn" data-collect-clear>검색·필터 지우기</button>
-        </div>`;
+      wrap.innerHTML = emptyStateHTML({
+        icon: '🔍',
+        title: '조건에 맞는 브랜드가 없어요',
+        desc: `${q ? `‘${esc(q)}’ 검색 결과가 없어요. ` : ''}아직 만나지 않은 브랜드이거나 선택한 필터에 해당하지 않아요. 도감에는 플레이하며 만난 진짜 브랜드만 쌓여요.`, 
+        popular: popularBrands(engine.brands, 4),
+        popularHref: true,
+        clearLabel: '검색·필터 지우기',
+        clearAttrs: 'data-collect-clear',
+        className: 'empty-state--filter',
+      });
       return;
     }
 

@@ -28,6 +28,7 @@ import {
   kstDateKey,
   msUntilNextKstMidnight,
   pickDailyBrands,
+  pickDailyTheme,
 } from '../daily.js';
 import { brandHref } from './collection.js';
 import {
@@ -738,27 +739,52 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
   }
 
   function summaryActionsHTML(missedCount, { daily = false, drill = false, dailyKey = null, score = 0 } = {}) {
-    const run = deriveRunInsights(session.state.history, engine);
+    const st = session.state;
+    const run = deriveRunInsights(st.history, engine);
     const weakCat = run.weakCategory?.catName || '';
-    const parts = [];
+    const lastReal = [...st.history].reverse().map((r) => r.real).find(Boolean) || null;
+    const safeScore = Math.max(0, Math.floor(Number(score) || 0));
+    const shareSeed = daily ? defaultChallengeSeed(dailyKey || dailyDate || kstDateKey()) : defaultChallengeSeed(kstDateKey());
+    const primaryLabel = daily
+      ? `친구에게 같은 문제 보내기 (${formatNumber(safeScore)}점)`
+      : `친구에게 5문제 도전장 보내기 (${formatNumber(safeScore)}점)`;
+    const primary = `<button type="button" class="primary-btn funnel__primary" data-action="share-challenge" data-seed="${esc(shareSeed)}" data-target="${esc(safeScore)}">${primaryLabel}</button>`;
+
+    let secondary = '';
     if (missedCount > 0) {
-      parts.push(`<button type="button" class="primary-btn" data-action="retry-missed">틀린 브랜드 다시 도전 <span class="btn-count">${missedCount}</span></button>`);
+      secondary = `<button type="button" class="secondary-btn funnel__secondary" data-action="retry-missed">틀린 문제 다시 풀기 <span class="btn-count">${missedCount}</span></button>`;
+    } else if (lastReal) {
+      secondary = `<button type="button" class="secondary-btn funnel__secondary" data-action="chain-calc" data-brand="${esc(lastReal.name)}">방금 본 브랜드로 체인 계산</button>`;
     }
+
+    const linkBrand = lastReal;
+    const links = `<div class="funnel__links">
+      ${linkBrand ? `<a class="funnel__link" ${linkAttrs(linkBrand.url)}>오늘 발견한 브랜드 ‘${esc(linkBrand.name)}’ GenRank에서 보기 ↗</a>` : ''}
+      <button type="button" class="funnel__link" data-open-data>발견 리포트 전체 보기 →</button>
+    </div>`;
+
+    const more = [];
+    more.push(`<button type="button" class="secondary-btn" data-action="weak-category" data-category="${esc(weakCat)}" aria-label="약한 카테고리 집중 도전${weakCat ? `: ${esc(weakCat)}` : ''}">약한 카테고리 집중 도전</button>`);
     if (daily) {
-      parts.push(`<button type="button" class="secondary-btn secondary-btn--wide" data-action="share-challenge" data-seed="${esc(defaultChallengeSeed(dailyKey || dailyDate || kstDateKey()))}" data-target="${esc(Math.max(0, Math.floor(Number(score) || 0)))}">친구에게 같은 문제 보내기</button>`);
-    }
-    parts.push(`<button type="button" class="secondary-btn" data-action="weak-category" data-category="${esc(weakCat)}" aria-label="약한 카테고리 집중 도전${weakCat ? `: ${esc(weakCat)}` : ''}">약한 카테고리 집중 도전</button>`);
-    if (daily) {
-      parts.push('<button type="button" class="secondary-btn" data-action="restart-daily">오늘의 5문제 다시 풀기</button>');
-      parts.push('<button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>');
+      more.push('<button type="button" class="secondary-btn" data-action="restart-daily">오늘의 5문제 다시 풀기</button>');
+      more.push('<button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>');
     } else if (drill) {
-      parts.push('<button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>');
+      more.push('<button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>');
     } else {
-      parts.push(`<button type="button" class="secondary-btn secondary-btn--wide" data-action="share-challenge" data-seed="${esc(defaultChallengeSeed(kstDateKey()))}" data-target="${esc(Math.max(0, Math.floor(Number(score) || 0)))}">친구에게 5문제 도전장 보내기</button>`);
-      parts.push('<button type="button" class="secondary-btn" data-action="go-daily">오늘의 5문제 도전</button>');
-      parts.push('<button type="button" class="secondary-btn" data-action="restart">다시 도전</button>');
+      more.push('<button type="button" class="secondary-btn" data-action="go-daily">오늘의 5문제 도전</button>');
+      more.push('<button type="button" class="secondary-btn" data-action="restart">다시 도전</button>');
     }
-    return `<div class="summary-actions summary-actions--grid">${parts.join('')}</div>`;
+
+    return `
+      <div class="funnel" data-funnel>
+        ${primary}
+        ${secondary}
+        ${links}
+      </div>
+      <div class="summary-more">
+        <p class="summary-more__label">더 해보기</p>
+        <div class="summary-actions summary-actions--grid">${more.join('')}</div>
+      </div>`;
   }
 
   function summaryHTML() {
@@ -936,13 +962,16 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           <code class="share-box__text" id="drill-share-text">${esc(`브랜드 말잇기 ${label} ${st.correct}/${st.turns} · ${st.score}점 · 출처: GenRank.com`)}</code>
           <button type="button" class="primary-btn" data-action="copy-share">공유 문구 복사</button>
         </div>
-        ${summaryActionsHTML(missedNames.length, { drill: true })}
+        ${summaryActionsHTML(missedNames.length, { drill: true, score: st.score })}
       </div>`;
   }
 
   function renderDailyDone(record) {
     const lr = record.lastResult || { correct: 0, total: DAILY_COUNT, score: 0, pattern: '' };
     const shareText = dailyShareText(dailyDate, lr, record.streak || 0);
+    const theme = pickDailyTheme(engine, dailyDate || kstDateKey());
+    const doneScore = Math.max(0, Math.floor(Number(lr.score) || 0));
+    const themeBrand = theme?.brand || null;
     root.innerHTML = `
       <div class="game-card chain-card">
         <div class="summary summary--done summary--daily-done">
@@ -961,10 +990,20 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
             <code class="share-box__text" id="daily-share-text">${esc(shareText)}</code>
             <button type="button" class="primary-btn" data-action="copy-share">결과 공유 문구 복사</button>
           </div>
-          <div class="summary-actions summary-actions--grid">
-            <button type="button" class="primary-btn" data-action="restart-daily">한 번 더 풀기</button>
-            <button type="button" class="secondary-btn secondary-btn--wide" data-action="share-challenge" data-seed="${esc(defaultChallengeSeed(dailyDate || kstDateKey()))}" data-target="${esc(Math.max(0, Math.floor(Number(lr.score) || 0)))}">친구에게 같은 문제 보내기</button>
-            <button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>
+          <div class="funnel" data-funnel>
+            <button type="button" class="primary-btn funnel__primary" data-action="share-challenge" data-seed="${esc(defaultChallengeSeed(dailyDate || kstDateKey()))}" data-target="${esc(doneScore)}">친구에게 같은 문제 보내기 (${formatNumber(doneScore)}점)</button>
+            ${themeBrand ? `<button type="button" class="secondary-btn funnel__secondary" data-action="chain-calc" data-brand="${esc(themeBrand.name)}">오늘의 테마 브랜드로 체인 계산</button>` : ''}
+            <div class="funnel__links">
+              ${themeBrand ? `<a class="funnel__link" ${linkAttrs(themeBrand.url)}>오늘의 테마 브랜드 ‘${esc(themeBrand.name)}’ GenRank에서 보기 ↗</a>` : ''}
+              <button type="button" class="funnel__link" data-open-data>발견 리포트 전체 보기 →</button>
+            </div>
+          </div>
+          <div class="summary-more">
+            <p class="summary-more__label">더 해보기</p>
+            <div class="summary-actions summary-actions--grid">
+              <button type="button" class="secondary-btn" data-action="restart-daily">한 번 더 풀기</button>
+              <button type="button" class="secondary-btn" data-action="request-infinite">무한 도전</button>
+            </div>
           </div>
         </div>
       </div>`;
@@ -1045,6 +1084,11 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       }
       if (action === 'restart') {
         restartCurrent();
+        return;
+      }
+      if (action === 'chain-calc') {
+        const brand = actionEl.getAttribute('data-brand') || '';
+        if (typeof app.openChainCalc === 'function') app.openChainCalc(brand || null);
         return;
       }
       if (action === 'restart-daily') {

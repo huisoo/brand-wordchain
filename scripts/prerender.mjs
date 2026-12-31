@@ -15,8 +15,9 @@ import { decompose, dueumSyllable } from '../src/hangul.js';
 import { computeWeeklyInsights, safeBrandUrl } from '../src/insights.js';
 import { computeGraphReport } from '../src/graph-report.js';
 import { discoveryCardsHTML, discoverySummaryHTML } from '../src/ui/discovery.js';
+import { retentionCardHTML, quickCardsHTML } from '../src/ui/retention.js';
 import { defaultChallengeSeed } from '../src/challenge.js';
-import { kstDateKey } from '../src/daily.js';
+import { formatCountdown, kstDateKey, msUntilNextKstMidnight, pickDailyTheme } from '../src/daily.js';
 
 export const SITE_URL = 'https://brand-wordchain.vercel.app';
 const GENRANK_URL = 'https://www.genrank.com/ko-kr';
@@ -109,6 +110,16 @@ export function buildHomeStatic(ctx) {
   const exampleFakes = buildFakeChoices(example.name, { allNames: ctx.allNames });
   const featured = buildFeaturedChain(engine, 5);
 
+  const todayKey = kstDateKey();
+  const dailyTheme = pickDailyTheme(engine, todayKey);
+  const retentionHtml = retentionCardHTML({
+    theme: dailyTheme,
+    streak: 0,
+    collection: { seen: 0, total: engine.count, pct: 0 },
+    countdown: formatCountdown(msUntilNextKstMidnight()),
+  });
+  const calcExample = engine.getBrand('다이소') || dataset.brands[0];
+
   const topBrands = dataset.brands.slice(0, 64);
   const restBrands = dataset.brands.slice(64);
   const dirLink = (b) => `<a class="directory-link" href="${brandHref(b.slug)}">${esc(b.name)}</a>`;
@@ -173,6 +184,10 @@ export function buildHomeStatic(ctx) {
       '고른 진짜 브랜드의 끝 글자로 이을 브랜드가 이번 주 데이터에 없으면 한방 브랜드로 +100점을 더하고 새 인기 브랜드로 자동 점프해 게임을 이어 갑니다.'],
     ['오늘의 5문제와 내 브랜드 도감은 어떻게 동작하나요?',
       '오늘의 5문제는 KST 날짜로 정해지는 5문제 데일리 스프린트입니다. 하루 한 번 풀면 연속 도전 일수가 쌓이고 🟩🟥 이모지 그리드로 공유할 수 있습니다. 내 브랜드 도감은 플레이하며 만난 브랜드를 이 기기의 localStorage에 마스터·속음·한방으로 기록합니다.'],
+    ['내 브랜드 최장 체인 계산기는 무엇인가요?',
+      `브랜드 하나를 고르면 ${formatNumber(dataset.count)}개 브랜드를 ‘끝 글자 → 첫 글자’ 방향 그래프로 놓고 그 브랜드에서 출발하는 가장 긴 체인 경로, 끝나는 블랙홀 글자와 이어 줄 브랜드 수, 도달 가능한 브랜드 수, 전체에서 상위 N%를 즉시 계산합니다. 결과는 “이 체인 공유하기”로 링크·텍스트를 복사하거나 /?chain=브랜드 주소로 친구에게 바로 보낼 수 있습니다.`],
+    ['누구를 위한 게임인가요?',
+      '출근길 3분, 직장인·취준생이 브랜드 감각을 깨우는 오늘의 5문제입니다. 첫 화면의 연속 도전일·도감 수집률(N/1,320)·다음 문제까지 남은 시간·오늘의 테마로 다시 찾아올 이유를 바로 보여 주고, 결과 화면에서는 친구 도전장 보내기 → 틀린 문제 다시 풀기/방금 본 브랜드로 체인 계산 → GenRank·발견 리포트로 이어지는 흐름을 제공합니다.'],
     ['데이터는 어디서 오고 언제 갱신되나요?',
       `GenRank.com API v2(language=ko, weekStart=${weekStart}, methodology v${snap.methodologyVersion})에서 이번 주(${weekText}) 한국어 인덱스 상위 브랜드를 받아 정리했습니다. GitHub Actions가 매주 월요일 09:00 KST에 스냅샷을 자동 갱신합니다.`],
     ['브랜드별 순위와 실제 GenRank 페이지는 어디서 보나요?',
@@ -202,7 +217,7 @@ export function buildHomeStatic(ctx) {
     alternateName: '브랜드 말잇기 — 다이소? 다잇소? 다없소?',
     url: `${SITE_URL}/`,
     inLanguage: 'ko',
-    description: `출근길 30초 · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기 — GenRank ${formatNumber(dataset.count)}개 브랜드 주간 랭킹으로 노는 삼지선다 끝말잇기. 친구와 같은 5문제 도전장 · 이번 주 발견 리포트 · /b/브랜드 도감. 매주 월요일 09:00 KST 자동 갱신 · 데이터 출처: GenRank.com (한국어 인덱스 · ${weekText}).`,
+    description: `출근길 3분, 직장인·취준생이 브랜드 감각을 깨우는 오늘의 5문제 — 출근길 30초 · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기. GenRank ${formatNumber(dataset.count)}개 브랜드 주간 랭킹 · 친구 도전장 · 내 브랜드 최장 체인 계산기 · 이번 주 발견 리포트 5종 · /b/브랜드 도감. 매주 월요일 09:00 KST 자동 갱신 · 데이터 출처: GenRank.com (한국어 인덱스 · ${weekText}).`,
     publisher: { '@type': 'Organization', name: '브랜드 말잇기' },
     about: { '@type': 'Thing', name: 'GenRank.com', url: GENRANK_URL },
   };
@@ -221,6 +236,7 @@ export function buildHomeStatic(ctx) {
       </header>
 
       <p class="hero-intro"><strong>출근길 30초</strong> · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기</p>
+      <p class="hero-target">출근길 3분, 직장인·취준생이 브랜드 감각을 깨우는 오늘의 5문제</p>
       <p class="hero-sub">아는 줄 알았던 브랜드의 진짜 이름 찾기 · 친구와 같은 5문제 대결</p>
       <nav class="mode-tabs" aria-label="게임 모드">
         <a class="mode-pill is-active" href="/">무한 도전</a>
@@ -228,6 +244,8 @@ export function buildHomeStatic(ctx) {
         <a class="mode-pill" href="/#collection">내 도감</a>
         <a class="mode-pill" href="/#data">이번 주 데이터</a>
       </nav>
+      ${retentionHtml}
+      ${quickCardsHTML({ linkMode: true })}
 
       <main class="layout">
         <section class="game-col">
@@ -245,6 +263,12 @@ export function buildHomeStatic(ctx) {
               <p class="static-challenge"><a href="/?challenge=${esc(defaultChallengeSeed(kstDateKey()))}">친구와 같은 5문제로 대결 — 도전장 보내기 →</a></p>
             </div>
           </article>
+
+          <section class="static-section calc-teaser" id="chain-calculator" aria-labelledby="calc-teaser-title">
+            <h2 id="calc-teaser-title">내 브랜드 최장 체인 계산기 — 브랜드 1개로 최장 경로 · 블랙홀 글자 · 상위 %</h2>
+            <p class="static-lead">브랜드 하나를 고르면 ${formatNumber(dataset.count)}개 브랜드 ‘끝 글자 → 첫 글자’ 방향 그래프에서 그 브랜드로 시작하는 가장 긴 체인 경로, 끝나는 블랙홀 글자와 이어 줄 브랜드 수, 도달 가능한 브랜드 수, 전체에서 상위 몇 %인지 즉시 계산합니다. 결과는 “이 체인 공유하기” 링크(<code>/?chain=브랜드</code>)로 친구에게 바로 보낼 수 있어요.</p>
+            <p class="static-challenge"><a href="/?chain=${encodeURIComponent(calcExample.name)}">‘${esc(calcExample.name)}’ 최장 체인 계산해 보기 →</a> · <a href="/#chain">다른 브랜드로 계산하기</a></p>
+          </section>
 
           <section class="static-section" aria-labelledby="featured-title">
             <h2 id="featured-title">이번 주 대표 체인 — 진짜 브랜드로 이어 보기</h2>

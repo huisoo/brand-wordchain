@@ -1,10 +1,11 @@
 // 이번 주 데이터 — weekly GenRank snapshot insights tab (all numbers derived from brands.json).
 
 import { formatNumber } from '../engine.js';
-import { searchBrands } from '../collection.js';
+import { popularBrands, searchBrands } from '../collection.js';
 import { brandHref } from './collection.js';
 import { esc, linkAttrs } from './dom.js';
 import { discoveryReportHTML } from './discovery.js';
+import { emptyStateHTML } from './empty.js';
 
 function deltaBadge(delta) {
   if (delta > 0) return `<span class="delta delta--up">▲${formatNumber(delta)}</span>`;
@@ -26,13 +27,16 @@ export function createInsightsView(root, dataset, insights, engine, app, getRepo
     }
     const { rows, total } = searchBrands(engine.brands, q, 20);
     if (rows.length === 0) {
-      wrap.innerHTML = `
-        <div class="empty-state empty-state--filter" role="status">
-          <span class="empty-state__icon" aria-hidden="true">🔍</span>
-          <strong class="empty-state__title">‘${esc(q)}’와 일치하는 브랜드가 없어요</strong>
-          <p class="empty-state__desc">이번 주 스냅샷 ${formatNumber(engine.count)}개 브랜드에 없는 이름이에요. 검색어를 줄이거나 지워 보세요.</p>
-          <button type="button" class="secondary-btn" data-data-clear>검색어 지우기</button>
-        </div>`;
+      wrap.innerHTML = emptyStateHTML({
+        icon: '🔍',
+        title: `‘${q}’와 일치하는 브랜드가 없어요`,
+        desc: `이번 주 스냅샷 ${formatNumber(engine.count)}개 브랜드에 없는 이름이에요. 검색어를 줄이거나 지우고, 아래 인기 브랜드로 바로 찾아보세요.`,
+        popular: popularBrands(engine.brands, 5),
+        popularAttr: 'data-data-popular',
+        clearLabel: '검색어 지우기',
+        clearAttrs: 'data-data-clear',
+        className: 'empty-state--filter',
+      });
       return;
     }
     wrap.innerHTML = `
@@ -173,6 +177,14 @@ export function createInsightsView(root, dataset, insights, engine, app, getRepo
   });
 
   root.addEventListener('click', (event) => {
+    const pop = event.target.closest('[data-data-popular]');
+    if (pop) {
+      state.query = pop.getAttribute('data-data-popular') || '';
+      const input = root.querySelector('#data-search');
+      if (input) input.value = state.query;
+      renderSearchResults();
+      return;
+    }
     if (event.target.closest('[data-data-clear]')) {
       state.query = '';
       const input = root.querySelector('#data-search');
