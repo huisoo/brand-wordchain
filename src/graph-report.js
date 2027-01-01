@@ -259,6 +259,7 @@ export function computeGraphReport(dataset, options = {}) {
       longestChain: { length: 0, names: [], brandRefs: [], steps: 0, exhausted: true, config: CHAIN_SEARCH },
       summaryLine: '',
       discoveries: [],
+      highlights: [],
     };
   }
 
@@ -558,6 +559,126 @@ export function computeGraphReport(dataset, options = {}) {
 
   const summaryLine = `그래프 요약: 노드 ${n.toLocaleString('ko-KR')}개 · 방향 엣지 ${edges.toLocaleString('ko-KR')}개 · 평균 다음 후보 ${avgOutDegree}개 · 서로 오갈 수 있는 최대 순환 컴포넌트 ${scc.largestSize}개(${scc.largestPct}%) · 2-사이클 ${scc.twoCycles}쌍 · 한방 브랜드 ${deadEnds.count}개(${deadEnds.pct}%)`;
 
+  // ---- highlight cards (data tab · static home, rendered before raw stats) ----
+  // Each card is one human-readable finding with a small bar comparison. Every
+  // number and every quoted brand comes from this snapshot — nothing hardcoded.
+  const fmt = (v) => Number(v || 0).toLocaleString('ko-KR');
+
+  // (1) the #1 GenRank brand can't be reached by chaining from another brand
+  const rankOne = graph.brands.reduce((best, b) => ((b.rank ?? 9999) < (best?.rank ?? 9999) ? b : best), null);
+  const rankOneUnreachable = rankOne ? unreachableIds.includes(graph.index.get(rankOne.name)) : false;
+  const topUnreachable = unreachableTop[0] || null;
+  // (3) dead-end syllable whose brands crowd into one category (largest cluster)
+  let skew = null;
+  for (const row of deadEndSyllableRows) {
+    if (row.count < 5) continue;
+    const catCounts = new Map();
+    for (const id of row.ids) {
+      const cat = graph.brands[id].catName || '기타';
+      catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+    }
+    const dom = [...catCounts.entries()].sort((a, b) => b[1] - a[1] || cmpStr(a[0], b[0]))[0];
+    if (!dom) continue;
+    const [domCat, domCount] = dom;
+    const share = domCount / row.count;
+    if (share < 0.6) continue;
+    const ranked = byScoreDesc(row.ids);
+    const domBrands = ranked.filter((id) => (graph.brands[id].catName || '기타') === domCat);
+    const secur = domBrands.filter((id) => graph.brands[id].name.includes('증권'));
+    const domLabel = secur.length === domCount && domCount >= 3 ? '증권사' : domCat;
+    const others = ranked.filter((id) => (graph.brands[id].catName || '기타') !== domCat);
+    const cand = {
+      syllable: row.syllable,
+      count: row.count,
+      catName: domCat,
+      domCount,
+      domLabel,
+      share: round1(share * 100),
+      others: others.slice(0, 3).map((id) => brandRef(graph.brands[id])),
+      brandRefs: ranked.slice(0, 4).map((id) => brandRef(graph.brands[id])),
+      examples: ranked.slice(0, 3).map((id) => graph.brands[id].name),
+    };
+    if (!skew || cand.domCount > skew.domCount || (cand.domCount === skew.domCount && cand.share > skew.share)) skew = cand;
+  }
+
+  const highlights = [];
+
+  if (topUnreachable) {
+    const hero = rankOneUnreachable ? rankOne : topUnreachable;
+    highlights.push({
+      id: 'unreachable-highlight',
+      kicker: '출발선이 다른 1위',
+      title: rankOneUnreachable
+        ? `GenRank 1위 ‘${hero.name}’는 말잇기로 도달할 수 없어요`
+        : `GenRank ${hero.rank}위 ‘${hero.name}’는 다른 브랜드 뒤에 이을 수 없어요`,
+      sub: `도달 불가 브랜드 ${fmt(unreachable.count)}개(전체 ${unreachable.pct}%)는 시작 브랜드·오늘의 5문제에서만 만나요.`,
+      big: fmt(unreachable.count),
+      bigUnit: `개 · 전체의 ${unreachable.pct}%`,
+      bars: [
+        { label: `도달 불가 브랜드`, value: unreachable.count, max: n, display: `${fmt(unreachable.count)} / ${fmt(n)}개` },
+        { label: `도달 가능`, value: n - unreachable.count, max: n, display: `${fmt(n - unreachable.count)} / ${fmt(n)}개` },
+      ],
+      note: (() => {
+        const top10 = scoreOrder.slice(0, 10);
+        const blocked = top10.filter((i) => inDeg[i] === 0);
+        if (!blocked.length) return '';
+        return `주간 점수 상위 10개 중 ${blocked.length}개가 도달 불가 — ${blocked.slice(0, 3).map((i) => names[i]).join(' · ')}${blocked.length > 3 ? ` 외 ${blocked.length - 3}개` : ''}`;
+      })(),
+      brands: unreachableTop.slice(0, 3).map((b) => brandRef(b, '도달 불가')),
+    });
+  }
+
+  if (h0) {
+    highlights.push({
+      id: 'blackhole-highlight',
+      kicker: '블랙홀 글자',
+      title: `‘${h0.syllable}’로 끝나는 브랜드는 ${h0.endCount}개, 시작하는 브랜드는 ${h0.startCount}개뿐`,
+      sub: `끝나는 브랜드가 ${h0.ratio}배 많아 이어 갈 선택지가 가장 좁은 글자예요.`,
+      bars: [
+        { label: `‘${h0.syllable}’로 끝나는 브랜드`, value: h0.endCount, max: h0.endCount, display: `${h0.endCount}개` },
+        { label: `‘${h0.syllable}’로 시작하는 브랜드`, value: h0.startCount, max: h0.endCount, display: `${h0.startCount}개` },
+      ],
+      note: (() => {
+        const deadTop = deadEndSyllables.top[0];
+        if (!deadTop) return h1 ? `다음은 ‘${h1.syllable}’ — ${h1.endCount}개 → ${h1.startCount}개 (${h1.ratio}배)` : '';
+        const p = eunNeun(deadTop.syllable) === '은' ? '으로' : '로';
+        return `${h1 ? `다음은 ‘${h1.syllable}’ — ${h1.endCount}개 → ${h1.startCount}개 (${h1.ratio}배) · ` : ''}‘${deadTop.syllable}’${p} 끝나면 이어 줄 브랜드가 0개`;
+      })(),
+      brands: h0.samples.slice(0, 3).map((b) => brandRef(b)),
+    });
+  }
+
+  if (skew) {
+    const particle = eunNeun(skew.syllable) === '은' ? '으로' : '로';
+    highlights.push({
+      id: 'syllable-category-highlight',
+      kicker: '한 글자에 몰린 업종',
+      title: `‘${skew.syllable}’${particle} 끝나는 브랜드 ${skew.count}개 중 ${skew.domCount}개가 ${skew.domLabel}`,
+      sub: `‘${skew.syllable}’${particle} 시작하는 브랜드는 0개 — 이 ${skew.count}개는 모두 한방(+100점)이에요.`,
+      bars: [
+        { label: skew.domLabel, value: skew.domCount, max: skew.count, display: `${skew.domCount}개 (${skew.share}%)` },
+        { label: '다른 업종', value: skew.count - skew.domCount, max: skew.count, display: `${skew.count - skew.domCount}개` },
+      ],
+      note: skew.others.length ? `나머지: ${skew.others.map((b) => b.name).join(' · ')}` : '',
+      brands: skew.brandRefs,
+    });
+  }
+
+  if (longestChain.length > 0) {
+    const head = chainRefs.slice(0, 3);
+    const tail = chainRefs.slice(-2);
+    highlights.push({
+      id: 'chain-highlight',
+      kicker: '이번 주 최장 체인',
+      title: `‘${longestChain.start}’에서 ‘${longestChain.end}’까지 ${longestChain.length}개 브랜드를 연달아 이어요`,
+      sub: `${fmt(n)}개 브랜드를 ‘끝 글자 → 첫 글자’ 그래프로 놓고 찾은 가장 긴 단순 경로예요.`,
+      big: fmt(longestChain.length),
+      bigUnit: '개 브랜드',
+      chain: [...head, null, ...tail].map((b) => (b ? { name: b.name, slug: b.slug } : null)),
+      brands: [head[0], chainRefs[chainRefs.length - 1]].filter(Boolean),
+    });
+  }
+
   return {
     snapshot: {
       weekStart: snapMeta.weekStart || '',
@@ -581,5 +702,6 @@ export function computeGraphReport(dataset, options = {}) {
     longestChain,
     summaryLine,
     discoveries,
+    highlights,
   };
 }

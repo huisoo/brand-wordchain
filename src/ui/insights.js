@@ -5,6 +5,7 @@ import { popularBrands, searchBrands } from '../collection.js';
 import { brandHref } from './collection.js';
 import { esc, linkAttrs } from './dom.js';
 import { discoveryReportHTML } from './discovery.js';
+import { highlightsBoardHTML } from './highlights.js';
 import { emptyStateHTML } from './empty.js';
 
 function deltaBadge(delta) {
@@ -58,6 +59,7 @@ export function createInsightsView(root, dataset, insights, engine, app, getRepo
     const report = typeof getReport === 'function' ? getReport() : null;
     root.innerHTML = `
       <div class="insights-panel">
+        ${highlightsBoardHTML(report, { id: 'data-highlights-title' })}
         ${discoveryReportHTML(report)}
         <section class="panel-card" aria-labelledby="data-title">
           <div class="panel-head">

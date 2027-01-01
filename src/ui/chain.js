@@ -14,6 +14,8 @@ import {
   copyToClipboard,
   toast,
   roParticle,
+  eunNeun,
+  eulReul,
   linkAttrs,
 } from './dom.js';
 import { deriveRunInsights, pickCategoryBrands } from '../insights.js';
@@ -564,8 +566,8 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     const badge = reveal.timedOut ? '시간 초과 · 하트 -1' : '짝퉁에 속았어요 · 하트 -1';
     const title = `진짜는 ‘${esc(reveal.real.name)}’!`;
     const desc = reveal.timedOut
-      ? `15초 안에 고르지 못했어요. 진짜 ‘${esc(reveal.real.name)}’${currentMode === 'infinite' ? '의 끝 글자로 이어서 계속해요' : '을 확인하고 다음 문제로 넘어가요'}.`
-      : `‘${esc(reveal.pickedName)}’은(는) 짝퉁이었어요. 진짜 ‘${esc(reveal.real.name)}’${currentMode === 'infinite' ? '의 끝 글자로 이어서 계속해요' : '을 확인하고 다음 문제로 넘어가요'}.`;
+      ? `15초 안에 고르지 못했어요. 진짜 ‘${esc(reveal.real.name)}’${currentMode === 'infinite' ? '의 끝 글자로 이어서 계속해요' : `${eulReul(reveal.real.name)} 확인하고 다음 문제로 넘어가요`}.`
+      : `‘${esc(reveal.pickedName)}’${eunNeun(reveal.pickedName)} 짝퉁이었어요. 진짜 ‘${esc(reveal.real.name)}’${currentMode === 'infinite' ? '의 끝 글자로 이어서 계속해요' : `${eulReul(reveal.real.name)} 확인하고 다음 문제로 넘어가요`}.`;
     const next = reveal.gameOver ? '결과 보기' : '계속하기';
     let roundLine;
     if (currentMode === 'infinite') {
@@ -748,13 +750,13 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     const primaryLabel = daily
       ? `친구에게 같은 문제 보내기 (${formatNumber(safeScore)}점)`
       : `친구에게 5문제 도전장 보내기 (${formatNumber(safeScore)}점)`;
-    const primary = `<button type="button" class="primary-btn funnel__primary" data-action="share-challenge" data-seed="${esc(shareSeed)}" data-target="${esc(safeScore)}">${primaryLabel}</button>`;
+    const primary = `<button type="button" class="primary-btn funnel__primary" data-action="share-challenge" data-seed="${esc(shareSeed)}" data-target="${esc(safeScore)}"><span class="step-num" aria-hidden="true">1</span>${primaryLabel}</button>`;
 
     let secondary = '';
     if (missedCount > 0) {
-      secondary = `<button type="button" class="secondary-btn funnel__secondary" data-action="retry-missed">틀린 문제 다시 풀기 <span class="btn-count">${missedCount}</span></button>`;
+      secondary = `<button type="button" class="secondary-btn funnel__secondary" data-action="retry-missed"><span class="step-num step-num--soft" aria-hidden="true">2</span>틀린 문제 다시 풀기 <span class="btn-count">${missedCount}</span></button>`;
     } else if (lastReal) {
-      secondary = `<button type="button" class="secondary-btn funnel__secondary" data-action="chain-calc" data-brand="${esc(lastReal.name)}">방금 본 브랜드로 체인 계산</button>`;
+      secondary = `<button type="button" class="secondary-btn funnel__secondary" data-action="chain-calc" data-brand="${esc(lastReal.name)}"><span class="step-num step-num--soft" aria-hidden="true">2</span>방금 본 브랜드로 체인 계산</button>`;
     }
 
     const linkBrand = lastReal;
@@ -762,6 +764,10 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       ${linkBrand ? `<a class="funnel__link" ${linkAttrs(linkBrand.url)}>오늘 발견한 브랜드 ‘${esc(linkBrand.name)}’ GenRank에서 보기 ↗</a>` : ''}
       <button type="button" class="funnel__link" data-open-data>발견 리포트 전체 보기 →</button>
     </div>`;
+
+    const nextStepLead = missedCount > 0
+      ? `1번을 누르면 ${daily ? '오늘과 같은 5문제' : '같은 5문제'} 링크가 복사돼요. 친구가 열면 내 점수 ${formatNumber(safeScore)}점과 겨뤄요. 2번은 틀린 브랜드만 모아 다시 푸는 연습이에요.`
+      : `1번을 누르면 ${daily ? '오늘과 같은 5문제' : '같은 5문제'} 링크가 복사돼요. 친구가 열면 내 점수 ${formatNumber(safeScore)}점과 겨뤄요. 2번은 방금 본 브랜드로 최장 체인을 계산해 봐요.`;
 
     const more = [];
     more.push(`<button type="button" class="secondary-btn" data-action="weak-category" data-category="${esc(weakCat)}" aria-label="약한 카테고리 집중 도전${weakCat ? `: ${esc(weakCat)}` : ''}">약한 카테고리 집중 도전</button>`);
@@ -776,10 +782,16 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     }
 
     return `
-      <div class="funnel" data-funnel>
-        ${primary}
-        ${secondary}
-        ${links}
+      <div class="next-step" data-next-step>
+        <div class="next-step__head">
+          <p class="next-step__title">다음에 뭘 할까요?</p>
+          <p class="next-step__lead">${esc(nextStepLead)}</p>
+        </div>
+        <div class="funnel" data-funnel>
+          ${primary}
+          ${secondary}
+          ${links}
+        </div>
       </div>
       <div class="summary-more">
         <p class="summary-more__label">더 해보기</p>
@@ -990,12 +1002,18 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
             <code class="share-box__text" id="daily-share-text">${esc(shareText)}</code>
             <button type="button" class="primary-btn" data-action="copy-share">결과 공유 문구 복사</button>
           </div>
-          <div class="funnel" data-funnel>
-            <button type="button" class="primary-btn funnel__primary" data-action="share-challenge" data-seed="${esc(defaultChallengeSeed(dailyDate || kstDateKey()))}" data-target="${esc(doneScore)}">친구에게 같은 문제 보내기 (${formatNumber(doneScore)}점)</button>
-            ${themeBrand ? `<button type="button" class="secondary-btn funnel__secondary" data-action="chain-calc" data-brand="${esc(themeBrand.name)}">오늘의 테마 브랜드로 체인 계산</button>` : ''}
-            <div class="funnel__links">
-              ${themeBrand ? `<a class="funnel__link" ${linkAttrs(themeBrand.url)}>오늘의 테마 브랜드 ‘${esc(themeBrand.name)}’ GenRank에서 보기 ↗</a>` : ''}
-              <button type="button" class="funnel__link" data-open-data>발견 리포트 전체 보기 →</button>
+          <div class="next-step" data-next-step>
+            <div class="next-step__head">
+              <p class="next-step__title">다음에 뭘 할까요?</p>
+              <p class="next-step__lead">1번을 누르면 오늘과 같은 5문제 링크가 복사돼요. 친구가 열면 내 점수 ${formatNumber(doneScore)}점과 겨뤄요.</p>
+            </div>
+            <div class="funnel" data-funnel>
+              <button type="button" class="primary-btn funnel__primary" data-action="share-challenge" data-seed="${esc(defaultChallengeSeed(dailyDate || kstDateKey()))}" data-target="${esc(doneScore)}"><span class="step-num" aria-hidden="true">1</span>친구에게 같은 문제 보내기 (${formatNumber(doneScore)}점)</button>
+              ${themeBrand ? `<button type="button" class="secondary-btn funnel__secondary" data-action="chain-calc" data-brand="${esc(themeBrand.name)}"><span class="step-num step-num--soft" aria-hidden="true">2</span>오늘의 테마 브랜드로 체인 계산</button>` : ''}
+              <div class="funnel__links">
+                ${themeBrand ? `<a class="funnel__link" ${linkAttrs(themeBrand.url)}>오늘의 테마 브랜드 ‘${esc(themeBrand.name)}’ GenRank에서 보기 ↗</a>` : ''}
+                <button type="button" class="funnel__link" data-open-data>발견 리포트 전체 보기 →</button>
+              </div>
             </div>
           </div>
           <div class="summary-more">

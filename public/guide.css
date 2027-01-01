@@ -1,0 +1,530 @@
+/* 브랜드 말잇기 — 플레이 방법 (/guide) · Toss-style Light Clean.
+   Loaded after /brand-page.css: reuses its tokens, header, card, quiz and footer. */
+
+.gd-page {
+  padding-bottom: 44px;
+}
+
+.gd-nowrap {
+  white-space: nowrap;
+}
+
+.gd-hero {
+  padding: 22px 20px 18px;
+}
+
+.gd-h1 {
+  margin: 0 0 8px;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.24;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+
+.gd-hero .bp-lead {
+  margin-bottom: 12px;
+}
+
+.gd-hero .bp-lead b {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+/* ---- 한눈에 보기: 3 steps ------------------------------------------------ */
+
+.gd-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gd-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.gd-step__num {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--blue-wash);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.gd-step strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.gd-step p {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.gd-step p b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---- 실제 예시 카드 ------------------------------------------------------ */
+
+.gd-example {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+}
+
+.gd-example + .gd-example {
+  margin-top: 10px;
+}
+
+.gd-example__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+
+.gd-step-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.gd-step-badge--green {
+  background: var(--green);
+}
+
+.gd-example__tag {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.gd-example .bp-quiz {
+  padding: 13px;
+  border-radius: 14px;
+}
+
+.gd-example .bp-quiz-q {
+  font-size: 15.5px;
+}
+
+.gd-example .bp-quiz-note b {
+  color: var(--ink);
+}
+
+/* ---- 한방 보너스 카드 ---------------------------------------------------- */
+
+.gd-hanbang {
+  padding: 15px 14px;
+  border-radius: 14px;
+  background: var(--green-fill);
+}
+
+.gd-hanbang__line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.gd-hanbang__line b {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.gd-hanbang__live {
+  display: inline-flex;
+  align-items: center;
+  height: 21px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.gd-hanbang__tile {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--blue);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.gd-hanbang__big {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.gd-hanbang__big strong {
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.gd-hanbang__desc {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.gd-hanbang__desc b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.gd-hanbang__more {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(5, 150, 105, 0.18);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+/* ---- 점수 표 -------------------------------------------------------------- */
+
+.gd-score {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+
+.gd-score > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fill);
+}
+
+.gd-score dt {
+  flex-shrink: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.gd-score dd {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.gd-score dd b {
+  color: var(--ink);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.gd-calc {
+  margin-top: 10px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--blue-wash);
+}
+
+.gd-calc__label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--blue-deep);
+}
+
+.gd-calc__formula {
+  margin-top: 5px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.gd-calc__formula strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--blue-deep);
+}
+
+.gd-calc__note {
+  margin-top: 5px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+/* ---- 두음법칙 ------------------------------------------------------------- */
+
+.gd-dueum {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.gd-dueum__brand {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.gd-dueum__brand--blue {
+  border-color: transparent;
+  background: var(--blue);
+  color: #fff;
+}
+
+.gd-dueum__arrow {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.gd-dueum__rule {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--blue);
+}
+
+.gd-note {
+  margin-top: 9px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.gd-note b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---- 더 즐기는 법 --------------------------------------------------------- */
+
+.gd-explore {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.gd-explore__card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 13px 13px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--fill);
+  text-decoration: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.gd-explore__card:hover {
+  border-color: var(--blue);
+  background: var(--card);
+}
+
+.gd-explore__card strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.gd-explore__card span {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.gd-explore__card em {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--blue);
+}
+
+/* ---- 데이터 출처 ---------------------------------------------------------- */
+
+.gd-data-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gd-data-list li {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--fill);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.gd-data-list b {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.gd-data-list code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+/* ---- FAQ ------------------------------------------------------------------ */
+
+.gd-faq {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.gd-faq details {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--fill);
+}
+
+.gd-faq summary {
+  padding: 11px 13px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.gd-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.gd-faq summary::before {
+  content: 'Q. ';
+  color: var(--blue);
+  font-weight: 800;
+}
+
+.gd-faq details p {
+  padding: 0 13px 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+/* ---- 마지막 CTA ------------------------------------------------------------ */
+
+.gd-final {
+  margin-top: 14px;
+  padding: 18px 18px 16px;
+  border-radius: 20px;
+  background: var(--blue-wash);
+  text-align: center;
+}
+
+.gd-final p {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--blue-deep);
+}
+
+.gd-final__cta {
+  width: 100%;
+}
+
+@media (max-width: 560px) {
+  .gd-page {
+    padding: 0 14px 36px;
+  }
+
+  .gd-hero {
+    padding: 18px 16px 15px;
+  }
+
+  .gd-h1 {
+    font-size: 24px;
+  }
+
+  .gd-score > div {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .gd-score dd {
+    text-align: left;
+  }
+
+  .gd-explore {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bp-section {
+    padding: 16px 15px;
+  }
+}

@@ -26,6 +26,18 @@ export function roParticle(syllable) {
   return d && d.jong ? '으로' : '로';
 }
 
+/** 은/는 after the last syllable of a word. */
+export function eunNeun(word) {
+  const d = decompose(String(word || '').slice(-1));
+  return d && d.jong ? '은' : '는';
+}
+
+/** 을/를 after the last syllable of a word. */
+export function eulReul(word) {
+  const d = decompose(String(word || '').slice(-1));
+  return d && d.jong ? '을' : '를';
+}
+
 export function linkAttrs(url) {
   return `href="${esc(safeGenrankUrl(url))}" target="_blank" rel="noopener noreferrer"`;
 }

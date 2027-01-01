@@ -420,7 +420,7 @@ test('prerender: home HTML has semantic content, real GenRank links, brand direc
     );
     const result = generateSite({ dataset, distDir: tmp });
     assert.equal(result.brandPages, dataset.brands.length);
-    assert.equal(result.sitemapUrls, dataset.brands.length + 1);
+    assert.equal(result.sitemapUrls, dataset.brands.length + 2); // + home + /guide (v5)
 
     const home = readFileSync(join(tmp, 'index.html'), 'utf-8');
     assert.ok(home.includes('<div id="app">'));
@@ -463,7 +463,7 @@ test('prerender: home HTML has semantic content, real GenRank links, brand direc
     // sitemap + robots
     const sitemap = readFileSync(join(tmp, 'sitemap.xml'), 'utf-8');
     assert.ok(sitemap.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
-    assert.equal((sitemap.match(/<loc>/g) || []).length, dataset.brands.length + 1);
+    assert.equal((sitemap.match(/<loc>/g) || []).length, dataset.brands.length + 2); // + home + /guide (v5)
     assert.ok(sitemap.includes(`<loc>${SITE_URL}/</loc>`));
     assert.ok(sitemap.includes(`<loc>${SITE_URL}/b/${encodeURIComponent('다이소')}</loc>`));
     const robots = readFileSync(join(tmp, 'robots.txt'), 'utf-8');

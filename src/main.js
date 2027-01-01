@@ -262,7 +262,10 @@ function renderShell() {
             <a class="lockup__sub" href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">${esc(weekLabel)} · GenRank.com</a>
           </div>
         </div>
-        <button type="button" class="info-btn" data-open-info>규칙</button>
+        <div class="header-actions">
+          <a class="info-btn info-btn--guide" href="/guide">플레이 방법</a>
+          <button type="button" class="info-btn" data-open-info>규칙</button>
+        </div>
       </header>
 
       <p class="hero-intro"><strong>출근길 30초</strong> · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기</p>
@@ -287,7 +290,7 @@ function renderShell() {
 
       <footer class="site-footer">
         <p class="site-footer__source">데이터 출처: <a href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국어 인덱스 · ${esc(weekStart)} / ${esc(weekLabel)})</p>
-        <p class="site-footer__fine">브랜드 이름·카테고리·순위·점수는 GenRank.com 주간 인덱스 스냅샷(${esc(weekLabel)}) 기준입니다. 모든 브랜드 카드는 GenRank.com의 실제 페이지로 연결됩니다. · 브랜드별 도감 페이지 /b/{브랜드} · GenRank.com Dev Contest 2027 출품작 · AI 도구 사용 범위는 규칙에서 확인할 수 있어요.</p>
+        <p class="site-footer__fine">브랜드 이름·카테고리·순위·점수는 GenRank.com 주간 인덱스 스냅샷(${esc(weekLabel)}) 기준입니다. 모든 브랜드 카드는 GenRank.com의 실제 페이지로 연결됩니다. · 브랜드별 도감 페이지 /b/{브랜드} · <a href="/guide">플레이 방법</a> · GenRank.com Dev Contest 2027 출품작 · AI 도구 사용 범위는 규칙에서 확인할 수 있어요.</p>
       </footer>
     </div>
     <div id="modal-root"></div>
@@ -508,6 +511,7 @@ function infoModalHTML() {
           <button type="button" class="modal__close" data-close-modal aria-label="닫기">${icon('close', 20)}</button>
         </div>
         <div class="modal__body">
+          <p class="info-guide-link"><a class="inline-link" href="/guide">예시 카드·점수 공식·활용법을 그림처럼 정리한 <b>플레이 방법 페이지</b> 보기 →</a></p>
           <section class="info-section">
             <h3>삼지선다 끝말잇기 <span class="info-tag">진짜 1개 vs 짝퉁 2개</span></h3>
             <ul class="info-list">

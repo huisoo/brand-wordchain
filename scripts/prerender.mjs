@@ -15,6 +15,8 @@ import { decompose, dueumSyllable } from '../src/hangul.js';
 import { computeWeeklyInsights, safeBrandUrl } from '../src/insights.js';
 import { computeGraphReport } from '../src/graph-report.js';
 import { discoveryCardsHTML, discoverySummaryHTML } from '../src/ui/discovery.js';
+import { highlightsBoardHTML } from '../src/ui/highlights.js';
+import { renderGuidePage } from '../src/ui/guide.js';
 import { retentionCardHTML, quickCardsHTML } from '../src/ui/retention.js';
 import { defaultChallengeSeed } from '../src/challenge.js';
 import { formatCountdown, kstDateKey, msUntilNextKstMidnight, pickDailyTheme } from '../src/daily.js';
@@ -232,7 +234,10 @@ export function buildHomeStatic(ctx) {
             <a class="lockup__sub" href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">${esc(weekLabel)} · GenRank.com</a>
           </div>
         </div>
-        <a class="info-btn" href="#faq">규칙</a>
+        <div class="header-actions">
+          <a class="info-btn info-btn--guide" href="/guide">플레이 방법</a>
+          <a class="info-btn" href="#faq">규칙</a>
+        </div>
       </header>
 
       <p class="hero-intro"><strong>출근길 30초</strong> · 진짜 브랜드 1개 vs 짝퉁 2개 끝말잇기</p>
@@ -311,6 +316,7 @@ export function buildHomeStatic(ctx) {
       </main>
 
       <section class="static-section discovery-report" id="discovery-report" aria-labelledby="discovery-title">
+        ${highlightsBoardHTML(report, { id: 'home-highlights-title' })}
         <h2 id="discovery-title">이번 주 발견 리포트 — ${formatNumber(report.nodes)}개 브랜드를 그래프로 보니</h2>
         <p class="static-lead">GenRank 한국어 인덱스 스냅샷(${esc(weekText)})의 브랜드 이름만으로 ‘끝 글자 → 첫 글자’ 방향 그래프(${formatNumber(report.nodes)}개 노드 · ${formatNumber(report.edges)}개 엣지)를 만들어 계산한 발견 ${report.discoveries.length}가지입니다.</p>
         ${discoveryCardsHTML(report)}
@@ -358,7 +364,7 @@ export function buildHomeStatic(ctx) {
 
       <footer class="site-footer">
         <p class="site-footer__source">데이터 출처: <a href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국어 인덱스 · ${esc(weekStart)} / ${esc(weekLabel)})</p>
-        <p class="site-footer__fine">브랜드 이름·카테고리·순위·점수는 GenRank.com 주간 인덱스 스냅샷(${esc(weekLabel)}) 기준입니다. 모든 브랜드 카드는 GenRank.com의 실제 페이지로 연결됩니다. · 브랜드별 도감 페이지 /b/{브랜드} · GenRank.com Dev Contest 2027 출품작</p>
+        <p class="site-footer__fine">브랜드 이름·카테고리·순위·점수는 GenRank.com 주간 인덱스 스냅샷(${esc(weekLabel)}) 기준입니다. 모든 브랜드 카드는 GenRank.com의 실제 페이지로 연결됩니다. · 브랜드별 도감 페이지 /b/{브랜드} · <a href="/guide">플레이 방법</a> · GenRank.com Dev Contest 2027 출품작</p>
       </footer>
     </div>`;
 
@@ -618,6 +624,7 @@ export function buildSitemap(dataset) {
   const lastmod = dataset.weekStart || new Date().toISOString().slice(0, 10);
   const urls = [
     `  <url><loc>${SITE_URL}/</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>`,
+    `  <url><loc>${SITE_URL}/guide</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>`,
     ...dataset.brands.map((b) => `  <url><loc>${SITE_URL}/b/${encodeURIComponent(b.slug)}</loc><lastmod>${lastmod}</lastmod><changefreq>weekly</changefreq><priority>0.7</priority></url>`),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
@@ -670,11 +677,18 @@ export function generateSite({ dataset, distDir, indexHtmlPath }) {
   writeFileSync(path.join(distDir, 'sitemap.xml'), buildSitemap(dataset));
   writeFileSync(path.join(distDir, 'robots.txt'), buildRobots());
 
+  // static game guide (/guide) — same snapshot, same Toss clean system
+  const guideDir = path.join(distDir, 'guide');
+  mkdirSync(guideDir, { recursive: true });
+  const guideHtml = renderGuidePage(ctx);
+  writeFileSync(path.join(guideDir, 'index.html'), guideHtml);
+
   return {
     brandPages: dataset.brands.length,
-    sitemapUrls: dataset.brands.length + 1,
+    sitemapUrls: dataset.brands.length + 2,
     homeBytes: Buffer.byteLength(homeHtml),
     brandPageBytes,
+    guideBytes: Buffer.byteLength(guideHtml),
     graphReport,
   };
 }
@@ -700,7 +714,7 @@ function main() {
   const t0 = Date.now();
   const result = generateSite({ dataset, distDir, indexHtmlPath: indexPath });
   console.log(
-    `prerender: ${result.brandPages} brand pages + home (${(result.homeBytes / 1024).toFixed(1)} kB) + sitemap (${result.sitemapUrls} urls) + robots.txt in ${Date.now() - t0} ms`,
+    `prerender: ${result.brandPages} brand pages + home (${(result.homeBytes / 1024).toFixed(1)} kB) + guide (${(result.guideBytes / 1024).toFixed(1)} kB) + sitemap (${result.sitemapUrls} urls) + robots.txt in ${Date.now() - t0} ms`,
   );
 }
 
