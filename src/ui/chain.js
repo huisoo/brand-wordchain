@@ -23,22 +23,36 @@ import {
   DAILY_COUNT,
   createEmptyDailyRecord,
   dailyEmojiPattern,
+  dailyQuizQueue,
   dailySeed,
   dailyShareText,
   formatCountdown,
   isDailyDone,
   kstDateKey,
   msUntilNextKstMidnight,
-  pickDailyBrands,
   pickDailyTheme,
 } from '../daily.js';
+import {
+  BRIDGE_EVERY,
+  BRIDGE_PRACTICE_BADGE,
+  BRIDGE_PRACTICE_SKIP_LABEL,
+  BRIDGE_PRACTICE_START_LABEL,
+  BRIDGE_STEP_BADGE,
+  bridgeResultLine,
+  bridgeTally,
+  createPracticeState,
+  finishPractice,
+  practiceBridgePuzzle,
+  practicePick,
+  shouldShowPractice,
+} from '../bridge.js';
 import { brandHref } from './collection.js';
 import {
   CHALLENGE_COUNT,
   buildChallengeUrl,
   challengeBannerText,
-  challengeBrandNames,
   challengeOutcome,
+  challengeQuizQueue,
   challengeSessionSeed,
   defaultChallengeSeed,
   outcomeLabel,
@@ -66,6 +80,8 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
   let deadline = 0;
   let best = null;
   let isRecord = false;
+  let practice = null; // v7 연습 카드 (연습 · 하트 보호 · 타이머 OFF)
+  let practiceDone = false;
 
   function readBest() {
     try {
@@ -97,12 +113,15 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     dailyDate = null;
     dailyDoneVisible = false;
     dailyDoneRecord = null;
+    practice = null;
+    practiceDone = false;
     const seed = `${Date.now()}-${Math.random()}`;
     session = createSession(engine, {
       seed,
       dueum: app.dueum,
       maxHearts: MAX_HEARTS,
       turnSeconds: TURN_SECONDS,
+      bridgeEvery: BRIDGE_EVERY, // v7: 5연속마다 다리 잇기 보너스
     });
     remaining = TURN_SECONDS;
     best = readBest();
@@ -121,14 +140,17 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     dailyDoneVisible = false;
     dailyDoneRecord = null;
     dailyRecordResult = null;
-    const names = pickDailyBrands(engine, dailyDate, DAILY_COUNT).map((b) => b.name);
+    practice = null;
+    practiceDone = false;
+    // v7 한 흐름: 1~3번 끝말잇기 워밍업 + 4~5번 다리 잇기 실전 (연습 카드는 3번 직후 UI가 삽입)
+    const queue = dailyQuizQueue(engine, dailyDate, { dueum: app.dueum });
     session = createSession(engine, {
       seed: dailySeed(dailyDate),
       dueum: app.dueum,
       maxHearts: MAX_HEARTS,
       turnSeconds: TURN_SECONDS,
       mode: 'daily',
-      queue: names,
+      queue,
     });
     remaining = TURN_SECONDS;
     best = readBest();
@@ -155,6 +177,8 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     dailyDoneVisible = false;
     dailyDoneRecord = null;
     dailyRecordResult = null;
+    practice = null;
+    practiceDone = false;
     session = createSession(engine, {
       seed: `drill-${Date.now()}-${Math.random()}`,
       dueum: app.dueum,
@@ -172,8 +196,9 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
 
   function startChallenge(meta) {
     if (!meta || !meta.seed) return;
-    const names = challengeBrandNames(engine, meta.seed, CHALLENGE_COUNT);
-    if (!names.length) {
+    // v7: 같은 시드 = 같은 5문제 (1~3번 끝말잇기 + 4~5번 다리 잇기)
+    const queue = challengeQuizQueue(engine, meta.seed, { dueum: app.dueum });
+    if (!queue.length) {
       newGame();
       return;
     }
@@ -191,13 +216,15 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     dailyDoneVisible = false;
     dailyDoneRecord = null;
     dailyRecordResult = null;
+    practice = null;
+    practiceDone = false;
     session = createSession(engine, {
       seed: challengeSessionSeed(challengeMeta.seed),
       dueum: app.dueum,
       maxHearts: MAX_HEARTS,
       turnSeconds: TURN_SECONDS,
       mode: 'challenge',
-      queue: names,
+      queue,
     });
     remaining = TURN_SECONDS;
     best = readBest();
@@ -223,6 +250,8 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       currentMode = 'daily';
       dailyDate = dateKey;
       session = null;
+      practice = null;
+      practiceDone = false;
       dailyDoneVisible = true;
       dailyDoneRecord = record;
       renderDailyDone(record);
@@ -244,6 +273,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
   function startTimer() {
     stopTimer();
     if (!session) return;
+    if (practice && practice.active) return; // v7: 연습 카드는 타이머 OFF
     const st = session.state;
     if (st.status !== 'playing' || st.phase !== 'choosing') return;
     deadline = Date.now() + remaining * 1000;
@@ -271,6 +301,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
 
   function tick() {
     if (!session) return;
+    if (practice && practice.active) return;
     const st = session.state;
     if (st.status !== 'playing' || st.phase !== 'choosing') return;
     remaining = Math.max(0, (deadline - Date.now()) / 1000);
@@ -280,12 +311,18 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
 
   function syncTimerView() {
     if (!session) return;
-    const secs = Math.max(0, Math.ceil(remaining));
     const timeEl = root.querySelector(`#${pid('game-time')}`);
-    if (timeEl) timeEl.innerHTML = `${secs}<small>초</small>`;
     const fill = root.querySelector(`#${pid('game-timer-fill')}`);
-    if (fill) fill.style.width = `${Math.max(0, Math.min(100, (remaining / TURN_SECONDS) * 100))}%`;
     const hud = root.querySelector('.hud');
+    if (practice && practice.active) {
+      if (timeEl) timeEl.innerHTML = 'OFF';
+      if (fill) fill.style.width = '0%';
+      if (hud) hud.classList.remove('is-urgent');
+      return;
+    }
+    const secs = Math.max(0, Math.ceil(remaining));
+    if (timeEl) timeEl.innerHTML = `${secs}<small>초</small>`;
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, (remaining / TURN_SECONDS) * 100))}%`;
     if (hud) hud.classList.toggle('is-urgent', session.state.phase === 'choosing' && remaining <= 5);
   }
 
@@ -313,10 +350,46 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     countdownHandle = window.setInterval(syncCountdownView, 1000);
   }
 
+  // ---- v7 practice card (연습 1문제 · 타이머 OFF · 하트 보호) ------------
+
+  function startPractice() {
+    stopTimer();
+    clearPendingAdvance();
+    const puzzle = practiceBridgePuzzle(engine, { dueum: app.dueum });
+    if (!puzzle) {
+      practice = null;
+      practiceDone = true;
+      remaining = TURN_SECONDS;
+      render();
+      if (active) startTimer();
+      return;
+    }
+    practice = createPracticeState(puzzle);
+    remaining = TURN_SECONDS;
+    render();
+  }
+
+  function practiceChoose(index) {
+    if (!practice || !practice.active || practice.revealed) return;
+    practice = practicePick(practice, index);
+    render();
+  }
+
+  /** 이 연습 건너뛰기 / 4번 실전 시작 → 바로 4번 다리 잇기 실전 타이머 시작. */
+  function practiceFinish() {
+    if (!practice) return;
+    practice = null;
+    practiceDone = true;
+    remaining = TURN_SECONDS;
+    render();
+    if (active) startTimer();
+  }
+
   // ---- game flow ---------------------------------------------------------
 
   function choose(index) {
     if (!session) return;
+    if (practice && practice.active) return;
     const st = session.state;
     if (st.status !== 'playing' || st.phase !== 'choosing') return;
     if (timerHandle) remaining = Math.max(0, (deadline - Date.now()) / 1000);
@@ -349,7 +422,8 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       });
     }
     render({ focus: !reveal.correct });
-    if (reveal.correct) {
+    if (reveal.correct && !reveal.isBridge) {
+      // v7: 다리 잇기(연습·실전) 피드백은 연결 근거를 읽을 수 있게 버튼으로 넘간다.
       if (active) scheduleAdvance(reveal.deadEnd ? ADVANCE_DEADEND_MS : ADVANCE_CORRECT_MS);
     }
   }
@@ -369,6 +443,11 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     session.advance();
     if (session.state.status === 'over') {
       finishGame();
+      return;
+    }
+    // v7: 3번 직후 → 4번 실전 직전에 연습 1문제를 한 번만 자동 삽입 (타이머 OFF · 하트 보호)
+    if (shouldShowPractice({ mode: currentMode, queuePos: session.state.queuePos, practiceDone, turn: session.state.turn })) {
+      startPractice();
       return;
     }
     remaining = TURN_SECONDS;
@@ -396,7 +475,15 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       best = readBest();
     } else if (currentMode === 'daily') {
       const pattern = dailyEmojiPattern(st.history);
-      const result = { correct: st.correct, total: st.turns, score: st.score, pattern };
+      const bridge = bridgeTally(st.history);
+      const result = {
+        correct: st.correct,
+        total: st.turns,
+        score: st.score,
+        pattern,
+        bridgeCorrect: bridge.correct,
+        bridgeTotal: bridge.total,
+      };
       if (typeof app.onDailyComplete === 'function') {
         dailyRecordResult = app.onDailyComplete({ dateKey: dailyDate, ...result });
       }
@@ -436,13 +523,17 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       const isLatest = i === st.chain.length - 1;
       const who = item.role === 'start' ? '시작'
         : item.role === 'player' ? '나'
-          : item.role === 'bonus' ? '한방' : '정답';
+          : item.role === 'bonus' ? '한방'
+            : item.role === 'bridge' ? '다리' : '정답';
       const dead = engine.isDeadEnd(b.name);
-      const points = item.role === 'player' && item.points
+      const points = (item.role === 'player' || item.role === 'bridge') && item.points
         ? `<span class="chain-points">+${item.points}</span>`
         : '';
       const bonus = item.bonus
         ? `<span class="oneshot-badge">한방 +${item.bonus}</span>`
+        : '';
+      const bridgeTag = item.isBridge
+        ? '<span class="bridge-mini-tag">다리잇기</span>'
         : '';
       const missed = item.role === 'missed'
         ? '<span class="fooled-tag">놓침</span>'
@@ -453,7 +544,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           <div class="chain-card">
             <div class="chain-card__top">
               <a class="chain-name" ${linkAttrs(b.url)} title="GenRank.com에서 보기">${esc(b.name)}<span class="chain-name__go" aria-hidden="true">↗</span></a>
-              <span class="chain-badges">${missed}${bonus}${points}</span>
+              <span class="chain-badges">${bridgeTag}${missed}${bonus}${points}</span>
             </div>
             <div class="chain-card__meta">${metaHTML(b, { deadEnd: dead })}</div>
           </div>
@@ -465,8 +556,8 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     const target = turn.syllable;
     const st = session.state;
     let eyebrow = '삼지선다 · 진짜는 1개';
-    if (currentMode === 'daily') eyebrow = `오늘의 5문제 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
-    else if (currentMode === 'challenge') eyebrow = `친구 도전 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
+    if (currentMode === 'daily') eyebrow = `오늘의 5문제 · STEP 1 끝말잇기 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
+    else if (currentMode === 'challenge') eyebrow = `친구 도전 · STEP 1 끝말잇기 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
     else if (currentMode === 'drill') eyebrow = `집중 도전 · ${Math.min(st.queueTotal, st.turns + 1)}/${st.queueTotal}`;
     return `
       <div class="chain-prompt">
@@ -494,14 +585,14 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     return '';
   }
 
-  function choicesHTML(turn, reveal) {
+  function choicesHTML(turn, reveal, action = 'choose') {
     const revealed = Boolean(reveal);
     return `<div class="choice-list ${revealed ? 'is-revealed' : ''}" role="group" aria-label="진짜 브랜드 고르기">${
       turn.choices.map((choice, i) => {
         const letter = choice.id;
         if (!revealed) {
           return `
-            <button type="button" class="choice-card" data-action="choose" data-index="${i}">
+            <button type="button" class="choice-card" data-action="${esc(action)}" data-index="${i}">
               <span class="choice-letter" aria-hidden="true">${letter}</span>
               <span class="choice-name">${esc(choice.name)}</span>
               <span class="choice-go" aria-hidden="true">›</span>
@@ -600,11 +691,202 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       </div>`;
   }
 
+  // ---- v7 다리 잇기 (브리지 카드 · 선택지 · 연결 근거 피드백) -----------------
+
+  function bridgeLastChar(name) {
+    const chars = [...String(name || '')];
+    return chars.length ? chars[chars.length - 1] : '';
+  }
+
+  function bridgeSlotHTML(brand, role) {
+    const label = role === 'left' ? '앞 브랜드' : '뒤 브랜드';
+    return `<a class="bridge-slot bridge-slot--${role}" ${linkAttrs(brand.url)} title="GenRank.com에서 보기">
+        <span class="bridge-slot__role">${label}</span>
+        <strong class="bridge-slot__name">${esc(brand.name)}</strong>
+        <span class="bridge-slot__meta">${esc(brand.catName)} · #${esc(brand.rank)} <span aria-hidden="true">↗</span></span>
+      </a>`;
+  }
+
+  function bridgeBlankHTML(reveal) {
+    if (reveal && reveal.real) {
+      const tone = reveal.correct ? 'is-correct' : 'is-miss';
+      return `<div class="bridge-slot bridge-slot--blank is-filled ${tone}">
+          <span class="bridge-slot__role">가운데</span>
+          <strong class="bridge-slot__name">${esc(reveal.real.name)}</strong>
+          <span class="bridge-slot__meta">${esc(reveal.real.catName)} · #${esc(reveal.real.rank)}</span>
+        </div>`;
+    }
+    return `<div class="bridge-slot bridge-slot--blank" aria-label="가운데 빈칸">
+        <span class="bridge-slot__role">가운데</span>
+        <strong class="bridge-slot__name">?</strong>
+      </div>`;
+  }
+
+  /** 3칸 브리지 카드: [앞 브랜드] → [ ? ] → [뒤 브랜드] */
+  function bridgeSlotsHTML(turn, reveal) {
+    return `
+      <div class="bridge-slots" role="group" aria-label="${esc(turn.left.name)}에서 ${esc(turn.right.name)}로 이어지는 가운데 브랜드 찾기" data-bridge-slots>
+        ${bridgeSlotHTML(turn.left, 'left')}
+        <span class="bridge-arrow" aria-hidden="true">→</span>
+        ${bridgeBlankHTML(reveal)}
+        <span class="bridge-arrow" aria-hidden="true">→</span>
+        ${bridgeSlotHTML(turn.right, 'right')}
+      </div>`;
+  }
+
+  /** 실제 GenRank 연결 근거: A(순위) → M(순위) → B(순위) + 링크 */
+  function bridgeEvidenceHTML(turn) {
+    const ev = turn.bridge && turn.bridge.evidence;
+    const steps = ev && Array.isArray(ev.steps)
+      ? ev.steps
+      : [
+          { role: 'left', ...turn.left },
+          { role: 'middle', ...turn.real },
+          { role: 'right', ...turn.right },
+        ];
+    const roleLabel = { left: '앞', middle: '정답', right: '뒤' };
+    return `
+      <div class="bridge-evidence" data-bridge-evidence>
+        <p class="bridge-evidence__title">실제 GenRank 연결 근거</p>
+        <ol class="bridge-evidence__chain">
+          ${steps.map((s, i) => `${i ? '<li class="bridge-evidence__arrow" aria-hidden="true">→</li>' : ''}<li class="bridge-evidence__step bridge-evidence__step--${esc(s.role)}">
+            <span class="bridge-evidence__role">${roleLabel[s.role] || ''}</span>
+            <a class="bridge-evidence__name" ${linkAttrs(s.url)}>${esc(s.name)} <span aria-hidden="true">↗</span></a>
+            <span class="bridge-evidence__meta">${esc(s.catName)} #${esc(s.rank)}</span>
+          </li>`).join('')}
+        </ol>
+        <p class="bridge-evidence__note">‘${esc(turn.left.name)}’ 끝 글자 <b>${esc(bridgeLastChar(turn.left.name))}</b> → ‘${esc(turn.real.name)}’ 시작 <b>${esc(turn.real.name[0])}</b> · ‘${esc(turn.real.name)}’ 끝 <b>${esc(bridgeLastChar(turn.real.name))}</b> → ‘${esc(turn.right.name)}’ 시작 <b>${esc(turn.right.name[0])}</b></p>
+        <a class="bridge-evidence__link" ${linkAttrs(turn.real.url)}>GenRank.com에서 ‘${esc(turn.real.name)}’ 순위 보기 <span aria-hidden="true">↗</span></a>
+      </div>`;
+  }
+
+  function bridgeNextLabel(reveal) {
+    if (reveal && reveal.gameOver) return '결과 보기';
+    if (currentMode === 'daily' || currentMode === 'challenge') {
+      const next = (reveal?.progress?.index || 0) + 1;
+      return `${next}번 문제로`;
+    }
+    return '계속하기';
+  }
+
+  function bridgeFeedbackHTML(turn, reveal) {
+    if (!reveal) return '';
+    if (reveal.correct) {
+      return `
+        <div class="beat-banner beat-banner--bridge" role="status" aria-live="polite">
+          <strong>다리 완성! +${formatNumber(reveal.points)}점 <em class="bridge-mult">×1.5</em></strong>
+          <span>기본 ${formatNumber(reveal.scoreBase)}점 × 1.5 보너스 · ${esc(turn.bridge ? turn.bridge.label : '')}</span>
+        </div>
+        ${bridgeEvidenceHTML(turn)}
+        <button type="button" class="primary-btn primary-btn--wide bridge-next-btn" data-action="advance">${esc(bridgeNextLabel(reveal))} <span aria-hidden="true">→</span></button>`;
+    }
+    const badge = reveal.timedOut ? '시간 초과 · 하트 -1' : '짝퉁에 속았어요 · 하트 -1';
+    const pickedLine = reveal.pickedName
+      ? `‘${esc(reveal.pickedName)}’${eunNeun(reveal.pickedName)} 짝퉁이었어요. `
+      : '15초 안에 고르지 못했어요. ';
+    return `
+      <div class="reveal-panel is-miss reveal-panel--bridge">
+        <div class="reveal-head">
+          <span class="result-badge result-badge--miss">${badge}</span>
+          <h3 class="reveal-title">가운데 진짜는 ‘${esc(reveal.real.name)}’!</h3>
+          <p class="reveal-desc">${pickedLine}‘${esc(reveal.real.name)}’${eunNeun(reveal.real.name)} ‘${esc(turn.left.name)}’의 끝 글자와 ‘${esc(turn.right.name)}’의 첫 글자를 이어 줘요.</p>
+        </div>
+        ${bridgeEvidenceHTML(turn)}
+        <button type="button" class="primary-btn primary-btn--wide" data-action="advance">${esc(bridgeNextLabel(reveal))} <span aria-hidden="true">→</span></button>
+      </div>`;
+  }
+
+  function gameOptionsHTML() {
+    const restartLabel = currentMode === 'infinite' ? '새 게임' : currentMode === 'daily' ? '처음부터' : '새로 풀기';
+    return `
+      <div class="game-options">
+        <label class="switch">
+          <input type="checkbox" id="${pid('game-dueum')}" ${app.dueum ? 'checked' : ''} />
+          <span class="switch__track" aria-hidden="true"></span>
+          <span class="switch__label">두음법칙 <em>리→이 · 로→노</em></span>
+        </label>
+        <button type="button" class="text-btn" data-action="restart">${restartLabel}</button>
+      </div>`;
+  }
+
+  /** 4~5번 다리 잇기 실전 (일일/친구 도전) · 5연속마다 깜짝 보너스 (무한 도전) */
+  function bridgePlayAreaHTML(turn, reveal) {
+    const st = session.state;
+    const isDailyLike = currentMode === 'daily' || currentMode === 'challenge';
+    const badge = turn.bonusBridge
+      ? `다리 잇기 보너스 · ${BRIDGE_EVERY}연속 달성 (×1.5)`
+      : BRIDGE_STEP_BADGE;
+    const heartsStat = isDailyLike
+      ? `<span class="bridge-hearts" aria-label="하트 ${st.hearts}/${st.maxHearts} 남음">${heartsHTML(st.hearts, st.maxHearts)}</span>`
+      : '';
+    return `
+      <div class="play-area play-area--bridge">
+        ${modeContextHTML()}
+        <div class="bridge-card" data-bridge-card>
+          <div class="bridge-head">
+            <span class="bridge-badge">${esc(badge)}</span>
+            ${heartsStat}
+          </div>
+          <p class="bridge-q">가운데 <strong>?</strong>에 들어갈 진짜 브랜드는?</p>
+          ${bridgeSlotsHTML(turn, reveal)}
+          ${choicesHTML(turn, reveal)}
+          ${bridgeFeedbackHTML(turn, reveal)}
+          ${gameOptionsHTML()}
+        </div>
+      </div>`;
+  }
+
+  /** 3번 직후 한 번만 나오는 연습 카드 — 타이머 OFF · 하트 보호 · 점수 미반영 */
+  function practiceAreaHTML() {
+    const p = practice;
+    const turn = p.puzzle;
+    const reveal = p.revealed
+      ? {
+          correct: p.correct,
+          timedOut: false,
+          real: turn.real,
+          pickedName: p.pickedName,
+          pickedIndex: p.pickedIndex,
+          fakes: turn.fakes,
+          choices: turn.choices,
+          isBridge: true,
+          practice: true,
+          points: 0,
+        }
+      : null;
+    const feedback = reveal
+      ? `${p.correct ? `
+        <div class="beat-banner beat-banner--bridge" role="status" aria-live="polite">
+          <strong>정답! 이렇게 이어요</strong>
+          <span>연습이라 점수·하트는 그대로예요 · ${esc(turn.bridge.label)}</span>
+        </div>` : `
+        <div class="beat-banner beat-banner--practice-miss" role="status" aria-live="polite">
+          <strong>진짜는 ‘${esc(turn.real.name)}’</strong>
+          <span>연습이에요 · 하트는 그대로, 점수도 그대로예요</span>
+        </div>`}
+        ${bridgeEvidenceHTML(turn)}
+        <button type="button" class="primary-btn primary-btn--wide bridge-next-btn" data-action="practice-start">${esc(BRIDGE_PRACTICE_START_LABEL)} <span aria-hidden="true">→</span></button>`
+      : `<button type="button" class="text-btn practice-skip" data-action="practice-skip">${esc(BRIDGE_PRACTICE_SKIP_LABEL)}</button>`;
+    return `
+      <div class="play-area play-area--practice" data-bridge-practice>
+        <div class="bridge-card bridge-card--practice">
+          <div class="bridge-head">
+            <span class="bridge-badge bridge-badge--practice">${esc(BRIDGE_PRACTICE_BADGE)}</span>
+            <span class="bridge-badge bridge-badge--off">타이머 OFF</span>
+          </div>
+          <p class="bridge-q"><strong>다리 잇기</strong>는 가운데 브랜드 하나로 양쪽을 이어요. 한 번만 연습해요.</p>
+          ${bridgeSlotsHTML(turn, reveal)}
+          ${choicesHTML(turn, reveal, 'practice-choose')}
+          ${feedback}
+        </div>
+      </div>`;
+  }
+
   function playAreaHTML() {
     const st = session.state;
     const turn = st.turn;
     const reveal = st.phase === 'revealed' ? st.reveal : null;
-    const restartLabel = currentMode === 'infinite' ? '새 게임' : currentMode === 'daily' ? '처음부터' : '새로 풀기';
+    if (turn && turn.isBridge) return bridgePlayAreaHTML(turn, reveal);
     return `
       <div class="play-area">
         ${modeContextHTML()}
@@ -612,21 +894,49 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
         ${choicesHTML(turn, reveal)}
         ${beatHTML(reveal)}
         ${revealPanelHTML(reveal)}
-        <div class="game-options">
-          <label class="switch">
-            <input type="checkbox" id="${pid('game-dueum')}" ${app.dueum ? 'checked' : ''} />
-            <span class="switch__track" aria-hidden="true"></span>
-            <span class="switch__label">두음법칙 <em>리→이 · 로→노</em></span>
-          </label>
-          <button type="button" class="text-btn" data-action="restart">${restartLabel}</button>
-        </div>
+        ${gameOptionsHTML()}
       </div>`;
   }
 
   // ---- rendering: summaries ------------------------------------------------
 
+  /** v7 다리 잇기 되돌아보기 row: A(순위) → M(순위) → B(순위) 실제 GenRank 연결 근거 */
+  function bridgeReviewRowHTML(row) {
+    const iconMark = row.correct ? '✓' : row.timedOut ? '⏱' : '✕';
+    const tag = row.correct
+      ? '<span class="bridge-mini-tag">다리 성공 · ×1.5</span>'
+      : row.timedOut
+        ? '<span class="fooled-tag">시간 초과</span>'
+        : `<span class="fooled-tag">‘${esc(row.pickedName)}’에 속음</span>`;
+    const b = row.bridge;
+    const flow = b
+      ? `<span class="review-bridge-flow">
+            <a class="review-answer" ${linkAttrs(b.left.url)} title="GenRank.com에서 보기">${esc(b.left.name)} ↗</a>
+            <span class="bridge-arrow" aria-hidden="true">→</span>
+            <a class="review-answer" ${linkAttrs(b.middle.url)} title="GenRank.com에서 보기">${esc(b.middle.name)} ↗</a>
+            <span class="bridge-arrow" aria-hidden="true">→</span>
+            <a class="review-answer" ${linkAttrs(b.right.url)} title="GenRank.com에서 보기">${esc(b.right.name)} ↗</a>
+          </span>`
+      : `<a class="review-answer" ${linkAttrs(row.real.url)} title="GenRank.com에서 보기">${esc(row.real.name)} ↗</a>`;
+    const metaLine = b
+      ? `다리 잇기 · ${esc(b.left.catName)} #${esc(b.left.rank)} → ${esc(b.middle.catName)} #${esc(b.middle.rank)} → ${esc(b.right.catName)} #${esc(b.right.rank)}`
+      : `${esc(row.real.catName)} · #${esc(row.real.rank)}`;
+    const fakes = row.correct ? '' : `<small class="review-fakes">짝퉁: ${esc(row.fakeNames.join(' · '))}</small>`;
+    return `
+      <li class="review-item review-item--bridge ${row.correct ? 'is-correct' : 'is-miss'}">
+        <span class="review-mark" aria-hidden="true">${iconMark}</span>
+        <span class="review-flow">
+          ${flow}
+          <span class="review-meta">${metaLine}</span>
+          ${tag}${fakes}
+        </span>
+        <span class="review-pts">${row.points > 0 ? `+${row.points}` : '0'}</span>
+      </li>`;
+  }
+
   function reviewRowsHTML(history) {
     return history.map((row) => {
+      if (row.isBridge) return bridgeReviewRowHTML(row);
       const iconMark = row.correct ? '✓' : row.timedOut ? '⏱' : '✕';
       const tag = row.correct
         ? (row.deadEnd ? '<span class="oneshot-badge">한방 +100</span>' : '')
@@ -832,6 +1142,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           <div><span>점수</span><strong>${formatNumber(st.score)}</strong></div>
         </div>
         <p class="summary__best">최고 기록 <b>${formatNumber(bestScore)}점</b> · 오늘의 도감 <b>${formatNumber(run.metCount)}개</b> 브랜드 기록</p>
+        ${st.bridgeTotal > 0 ? `<p class="bridge-result-line" data-bridge-result>${esc(bridgeResultLine(st.bridgeCorrect, st.bridgeTotal))}</p>` : ''}
         <div class="review">
           <p class="eyebrow">이어 온 브랜드 · 속은 짝퉁</p>
           <ol class="review-list">${reviewRowsHTML(st.history)}</ol>
@@ -853,7 +1164,15 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
   function dailySummaryHTML() {
     const st = session.state;
     const pattern = dailyEmojiPattern(st.history);
-    const result = { correct: st.correct, total: st.turns, score: st.score, pattern };
+    const bridge = bridgeTally(st.history);
+    const result = {
+      correct: st.correct,
+      total: st.turns,
+      score: st.score,
+      pattern,
+      bridgeCorrect: bridge.correct,
+      bridgeTotal: bridge.total,
+    };
     const record = dailyRecordResult || (typeof app.getDailyRecord === 'function' ? app.getDailyRecord() : null) || createEmptyDailyRecord();
     const streak = record.streak || 0;
     const shareText = dailyShareText(dailyDate, result, streak);
@@ -869,6 +1188,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
         <h2 class="summary__title">${st.correct}/${st.turns} 정답 · ${formatNumber(st.score)}점</h2>
         <p class="summary__desc">매일 자정(KST)에 새 5문제가 열려요. 같은 날짜에는 누구나 같은 문제를 풀어요.</p>
         ${dailyPatternHTML(pattern)}
+        ${bridge.line ? `<p class="bridge-result-line" data-bridge-result><span class="bridge-mini-tag">STEP 2</span>${esc(bridge.line)}</p>` : ''}
         <div class="daily-streak-row">
           <div><span>연속 도전</span><strong>${streak}일</strong></div>
           <div><span>다음 문제까지</span><strong data-daily-countdown>${formatCountdown(msUntilNextKstMidnight())}</strong></div>
@@ -893,6 +1213,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     const outcome = challengeOutcome(st.score, meta.target);
     const label = outcomeLabel(outcome);
     const pattern = dailyEmojiPattern(st.history);
+    const bridge = bridgeTally(st.history);
     const run = deriveRunInsights(st.history, engine);
     const shareUrl = buildChallengeUrl({ seed: meta.seed, target: st.score, name: meta.name || null });
     const diff = meta.target != null ? st.score - meta.target : null;
@@ -923,6 +1244,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
         <h2 class="summary__title">${esc(title)}</h2>
         <p class="summary__desc">${esc(desc)}</p>
         ${dailyPatternHTML(pattern)}
+        ${bridge.line ? `<p class="bridge-result-line" data-bridge-result><span class="bridge-mini-tag">STEP 2</span>${esc(bridge.line)}</p>` : ''}
         <div class="summary-stats summary-stats--4">
           <div><span>내 점수</span><strong>${formatNumber(st.score)}</strong></div>
           <div><span>목표</span><strong>${meta.target != null ? formatNumber(meta.target) : '–'}</strong></div>
@@ -985,6 +1307,8 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     const theme = pickDailyTheme(engine, dailyDate || kstDateKey());
     const doneScore = Math.max(0, Math.floor(Number(lr.score) || 0));
     const themeBrand = theme?.brand || null;
+    const doneBridgeTotal = Math.max(0, Math.floor(Number(lr.bridgeTotal) || 0));
+    const doneBridgeLine = doneBridgeTotal > 0 ? bridgeResultLine(lr.bridgeCorrect, doneBridgeTotal) : '';
     root.innerHTML = `
       <div class="game-card chain-card">
         <div class="summary summary--done summary--daily-done">
@@ -995,6 +1319,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           <h2 class="summary__title">오늘의 5문제를 이미 풀었어요</h2>
           <p class="summary__desc">${lr.correct}/${lr.total} 정답 · ${formatNumber(lr.score)}점 · 매일 자정(KST)에 새 문제가 열려요.</p>
           ${dailyPatternHTML(lr.pattern || '')}
+          ${doneBridgeLine ? `<p class="bridge-result-line" data-bridge-result><span class="bridge-mini-tag">STEP 2</span>${esc(doneBridgeLine)}</p>` : ''}
           <div class="daily-streak-row">
             <div><span>연속 도전</span><strong>${record.streak || 0}일</strong></div>
             <div><span>다음 문제까지</span><strong data-daily-countdown>${formatCountdown(msUntilNextKstMidnight())}</strong></div>
@@ -1030,8 +1355,14 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
   }
 
   function hudHTML(st) {
+    const practicing = Boolean(practice && practice.active);
     let first;
-    if (currentMode === 'infinite') {
+    if (practicing) {
+      first = `<div class="stat">
+            <span class="stat__label">문항</span>
+            <strong class="stat__value" id="${pid('game-progress')}">연습</strong>
+          </div>`;
+    } else if (currentMode === 'infinite') {
       first = `<div class="stat">
             <span class="stat__label">하트</span>
             <strong class="stat__value stat__value--hearts" id="${pid('game-hearts')}" aria-label="하트 ${st.hearts}/${st.maxHearts} 남음">${heartsHTML(st.hearts, st.maxHearts)}</strong>
@@ -1044,28 +1375,30 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           </div>`;
     }
     return `
-        <div class="hud">
+        <div class="hud ${practicing ? 'hud--practice' : ''}"${practicing ? ' data-practice-hud' : ''}>
           ${first}
           <div class="stat"><span class="stat__label">점수</span><strong class="stat__value" id="${pid('game-score')}">${formatNumber(st.score)}</strong></div>
           <div class="stat"><span class="stat__label">콤보</span><strong class="stat__value ${st.combo >= 2 ? 'is-hot' : ''}" id="${pid('game-combo')}">${st.combo}<small>×</small></strong></div>
-          <div class="stat stat--timer"><span class="stat__label">남은 시간</span><strong class="stat__value" id="${pid('game-time')}">${Math.max(0, Math.ceil(remaining))}<small>초</small></strong></div>
+          <div class="stat stat--timer"><span class="stat__label">남은 시간</span><strong class="stat__value ${practicing ? 'stat__value--off' : ''}" id="${pid('game-time')}">${practicing ? 'OFF' : `${Math.max(0, Math.ceil(remaining))}<small>초</small>`}</strong></div>
         </div>
-        <div class="timer-bar" aria-hidden="true"><span class="timer-bar__fill" id="${pid('game-timer-fill')}"></span></div>`;
+        <div class="timer-bar ${practicing ? 'timer-bar--off' : ''}" aria-hidden="true"><span class="timer-bar__fill" id="${pid('game-timer-fill')}"></span></div>`;
   }
 
   function render({ focus = false } = {}) {
     if (!session) return;
     const st = session.state;
     const over = st.status === 'over';
+    const practicing = Boolean(practice && practice.active);
     const strip = st.chain.length
       ? `<ol class="chain-strip" id="${pid('chain-strip')}" aria-label="이어 온 브랜드">${chainStripHTML()}</ol>`
       : '';
+    const body = over ? summaryHTML() : practicing ? practiceAreaHTML() : playAreaHTML();
     const html = `
       <div class="game-card chain-card">
         ${challengeBannerHTML()}
         ${hudHTML(st)}
         ${strip}
-        ${over ? summaryHTML() : playAreaHTML()}
+        ${body}
       </div>`;
     root.innerHTML = html;
     syncTimerView();
@@ -1095,6 +1428,14 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       const action = actionEl.getAttribute('data-action');
       if (action === 'choose') {
         choose(Number(actionEl.getAttribute('data-index')));
+        return;
+      }
+      if (action === 'practice-choose') {
+        practiceChoose(Number(actionEl.getAttribute('data-index')));
+        return;
+      }
+      if (action === 'practice-skip' || action === 'practice-start') {
+        practiceFinish();
         return;
       }
       if (action === 'advance') {
@@ -1200,7 +1541,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       render();
       const st = session.state;
       if (st.status === 'playing' && st.phase === 'choosing') startTimer();
-      else if (st.status === 'playing' && st.phase === 'revealed' && st.reveal && st.reveal.correct) {
+      else if (st.status === 'playing' && st.phase === 'revealed' && st.reveal && st.reveal.correct && !st.reveal.isBridge) {
         scheduleAdvance(st.reveal.deadEnd ? ADVANCE_DEADEND_MS : ADVANCE_CORRECT_MS);
       } else if (st.status === 'over' && currentMode === 'daily') {
         startCountdownTicker();

@@ -9,75 +9,29 @@ import {
   isHangulWord,
 } from './hangul.js';
 import { buildFakeChoices } from './fakes.js';
+import {
+  hashString,
+  createRng,
+  weightedPick,
+  shuffle,
+  familiarityWeight,
+} from './rng.js';
+import {
+  BRIDGE_BONUS_MULTIPLIER,
+  bridgeResultLine,
+  bridgeScoreFrom,
+  buildBridgePuzzle,
+  pickBridgePuzzle,
+} from './bridge.js';
+
+// Re-exported so existing imports from engine.js keep working.
+export { hashString, createRng, familiarityWeight };
 
 export const TURN_SECONDS = 15;
 export const MAX_HEARTS = 3;
 export const DEAD_END_BONUS = 100;
 export const CHOICE_COUNT = 3;
-
-// ---- Seeded RNG (mulberry32) --------------------------------------------
-
-export function hashString(str) {
-  let h = 2166136261 >>> 0;
-  const s = String(str);
-  for (let i = 0; i < s.length; i += 1) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
-export function createRng(seed) {
-  let a = (typeof seed === 'string' ? hashString(seed) : Number(seed) || 0) >>> 0;
-  return function rng() {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function weightedPick(items, weightFn, rng) {
-  if (!items.length) return null;
-  const weights = items.map((item) => Math.max(0.01, weightFn(item)));
-  const total = weights.reduce((sum, w) => sum + w, 0);
-  let r = rng() * total;
-  for (let i = 0; i < items.length; i += 1) {
-    r -= weights[i];
-    if (r <= 0) return items[i];
-  }
-  return items[items.length - 1];
-}
-
-function shuffle(array, rng) {
-  const out = array.slice();
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
-/**
- * Familiarity weight — how likely a player recognizes this brand at a glance.
- * GenRank weekly score is the broadest cross-category popularity signal;
- * long compound names (7~8 syllables) are much harder to read in a tap quiz.
- * Used to bias openings, turn answers and score rank bonuses toward
- * recognizable brands without dropping the long tail from the dataset.
- */
-export function familiarityWeight(brand) {
-  const score = brand.score || 0;
-  const len = brand.name.length;
-  let scoreWeight;
-  if (score >= 400) scoreWeight = 24;
-  else if (score >= 250) scoreWeight = 12;
-  else if (score >= 150) scoreWeight = 6;
-  else if (score >= 100) scoreWeight = 3;
-  else if (score >= 60) scoreWeight = 1;
-  else scoreWeight = 0.2;
-  const lengthFactor = len <= 5 ? 1 : len === 6 ? 0.5 : len === 7 ? 0.25 : 0.1;
-  return Math.max(0.02, scoreWeight * lengthFactor);
-}
+export const BRIDGE_EVERY_DEFAULT = 0; // v7 다리 잇기 보너스 주기 (무한 도전에서 5연속마다)
 
 // ---- Engine factory -------------------------------------------------------
 
@@ -272,10 +226,12 @@ export function createSession(engine, {
   turnSeconds = TURN_SECONDS,
   mode = 'infinite',
   queue = null,
+  bridgeEvery = BRIDGE_EVERY_DEFAULT,
 } = {}) {
   const rng = createRng(seed);
   let dueumOn = Boolean(dueum);
   const queueMode = mode === 'daily' || mode === 'drill' || mode === 'challenge';
+  const bridgeBonusEvery = Math.max(0, Math.floor(Number(bridgeEvery) || 0));
 
   const state = {
     mode,
@@ -292,8 +248,10 @@ export function createSession(engine, {
     wrong: 0,
     timeouts: 0,
     deadEnds: 0,
+    bridgeCorrect: 0, // v7 다리 잇기 실전 정답 수 (연습 카드는 포함하지 않음)
+    bridgeTotal: 0, // v7 다리 잇기 실전 문항 수
     used: new Set(),
-    chain: [], // [{ brand, role: 'start' | 'player' | 'bonus' | 'missed', points, bonus, deadEnd }]
+    chain: [], // [{ brand, role: 'start' | 'player' | 'bonus' | 'bridge' | 'missed', points, bonus, deadEnd }]
     history: [], // one row per answered turn
     turn: null,
     reveal: null,
@@ -301,7 +259,8 @@ export function createSession(engine, {
     queueTotal: 0,
   };
 
-  let queueBrands = [];
+  let queueItems = [];
+  let pendingBridge = false;
 
   function pushFreshSeed(role = 'bonus') {
     const fresh = engine.pickStartBrand({ rng, used: state.used, dueum: dueumOn });
@@ -332,16 +291,57 @@ export function createSession(engine, {
     if (!turn) state.status = 'over';
   }
 
+  /** Queue entries: brand name string (끝말잇기) or { type: 'bridge', middle, puzzle } (다리 잇기). */
+  function queueEntry(item) {
+    if (item == null) return null;
+    if (typeof item === 'string') {
+      const brand = engine.getBrand(item);
+      return brand ? { kind: 'word', name: brand.name, puzzle: null } : null;
+    }
+    if (typeof item !== 'object') return null;
+    const isBridgeItem = item.type === 'bridge' || item.kind === 'bridge' || item.isBridge === true || Boolean(item.puzzle);
+    if (isBridgeItem) {
+      const puzzle = item.puzzle && item.puzzle.real && item.puzzle.choices ? item.puzzle : null;
+      const rawName = puzzle
+        ? puzzle.real.name
+        : (typeof item.middle === 'string' ? item.middle : item.middle?.name || item.name || null);
+      if (!rawName) return null;
+      const name = String(rawName);
+      if (!puzzle && !engine.getBrand(name)) return null;
+      return { kind: 'bridge', name, puzzle };
+    }
+    const rawName = item.name || item.brand?.name || item.middle?.name || null;
+    const brand = rawName ? engine.getBrand(rawName) : null;
+    return brand ? { kind: 'word', name: brand.name, puzzle: null } : null;
+  }
+
   function startQueueTurn() {
-    const brand = queueBrands[state.queuePos];
-    if (!brand) {
+    const item = queueItems[state.queuePos];
+    if (!item) {
       state.status = 'over';
       state.phase = 'over';
       state.turn = null;
       state.reveal = null;
       return;
     }
-    const turn = engine.buildTurnForBrand(brand, { rng, dueum: dueumOn });
+    let turn = null;
+    if (item.kind === 'bridge') {
+      turn = item.puzzle || null;
+      if (!turn) {
+        const middle = engine.getBrand(item.name);
+        turn = buildBridgePuzzle(engine, middle, {
+          rng: createRng(`${seed}:bridge:${state.queuePos}`),
+          dueum: dueumOn,
+        });
+      }
+      if (!turn) {
+        turn = pickBridgePuzzle(engine, { seed: `${seed}:bridge-fallback:${state.queuePos}`, dueum: dueumOn });
+      }
+      if (turn) turn = { ...turn, isBridge: true, kind: 'bridge', practice: false };
+    } else {
+      const brand = engine.getBrand(item.name);
+      turn = brand ? engine.buildTurnForBrand(brand, { rng, dueum: dueumOn }) : null;
+    }
     if (!turn) {
       state.status = 'over';
       state.phase = 'over';
@@ -354,18 +354,33 @@ export function createSession(engine, {
     state.reveal = null;
   }
 
+  /** 무한 도전: 5연속마다 깜짝 등장하는 다리 잇기 보너스 (×1.5). */
+  function startBridgeBonusTurn() {
+    const slot = state.turns;
+    let turn = pickBridgePuzzle(engine, { seed: `${seed}:bridge-bonus:${slot}`, dueum: dueumOn, exclude: state.used });
+    if (!turn) turn = pickBridgePuzzle(engine, { seed: `${seed}:bridge-bonus:${slot}`, dueum: dueumOn });
+    if (!turn) {
+      startTurn();
+      return;
+    }
+    state.turn = { ...turn, isBridge: true, kind: 'bridge', practice: false, bonusBridge: true };
+    state.phase = 'choosing';
+    state.reveal = null;
+  }
+
   if (queueMode) {
-    // Daily / drill: play a fixed queue of standalone brands in order.
+    // Daily / drill / challenge: play a fixed queue in order.
+    // v7: queue items may be 다리 잇기 bridge entries mixed with word-chain brands.
     const seenQ = new Set();
-    queueBrands = (Array.isArray(queue) ? queue : [])
-      .map((item) => (typeof item === 'string' ? engine.getBrand(item) : item))
-      .filter((b) => {
-        if (!b || seenQ.has(b.name)) return false;
-        seenQ.add(b.name);
+    queueItems = (Array.isArray(queue) ? queue : [])
+      .map(queueEntry)
+      .filter((entry) => {
+        if (!entry || seenQ.has(entry.name)) return false;
+        seenQ.add(entry.name);
         return true;
       });
-    state.queueTotal = queueBrands.length;
-    if (queueBrands.length === 0) {
+    state.queueTotal = queueItems.length;
+    if (queueItems.length === 0) {
       state.status = 'over';
       state.phase = 'over';
     } else {
@@ -390,21 +405,30 @@ export function createSession(engine, {
     state.turns += 1;
 
     if (queueMode) {
+      const isBridge = Boolean(turn.isBridge);
+      let scoreBase = 0;
       if (correct) {
         state.combo += 1;
         state.maxCombo = Math.max(state.maxCombo, state.combo);
         state.correct += 1;
         const breakdown = engine.scoreCorrect({ brand: real, combo: state.combo, remainingSec });
-        points = breakdown.total;
+        scoreBase = breakdown.total;
+        points = isBridge ? bridgeScoreFrom(breakdown.total) : breakdown.total; // 다리 잇기 실전 ×1.5
         state.score += points;
         state.used.add(real.name);
-        state.chain.push({ brand: real, role: 'player', points, bonus: 0, deadEnd: false });
+        state.chain.push({ brand: real, role: isBridge ? 'bridge' : 'player', points, bonus: 0, deadEnd: false, isBridge });
       } else {
         state.combo = 0;
         if (timedOut) state.timeouts += 1;
         else state.wrong += 1;
+        // v7: 다리 잇기 실전(4·5번)만 하트가 깎인다. 1~3번 끝말잇기와 연습 카드는 하트 보호.
+        if (isBridge) state.hearts = Math.max(0, state.hearts - 1);
         state.used.add(real.name);
-        state.chain.push({ brand: real, role: 'missed', points: 0, bonus: 0, deadEnd: false });
+        state.chain.push({ brand: real, role: 'missed', points: 0, bonus: 0, deadEnd: false, isBridge });
+      }
+      if (isBridge) {
+        state.bridgeTotal += 1;
+        if (correct) state.bridgeCorrect += 1;
       }
       const isLast = state.queuePos + 1 >= state.queueTotal;
       const reveal = {
@@ -418,6 +442,10 @@ export function createSession(engine, {
         deadEnd: false,
         points,
         bonus: 0,
+        scoreBase,
+        multiplier: isBridge ? BRIDGE_BONUS_MULTIPLIER : 1,
+        isBridge,
+        bridge: isBridge ? turn.bridge : null,
         heartsLeft: state.hearts,
         gameOver: isLast,
         lastQuestion: isLast,
@@ -433,38 +461,60 @@ export function createSession(engine, {
         deadEnd: false,
         points,
         bonus: 0,
+        scoreBase,
+        multiplier: reveal.multiplier,
+        isBridge,
+        bridge: reveal.bridge,
         heartsLeft: state.hearts,
       });
       state.phase = 'revealed';
       return reveal;
     }
 
+    const isBridge = Boolean(turn.isBridge);
+    let scoreBase = 0;
     if (correct) {
       state.combo += 1;
       state.maxCombo = Math.max(state.maxCombo, state.combo);
       state.correct += 1;
       const breakdown = engine.scoreCorrect({ brand: real, combo: state.combo, remainingSec });
-      points = breakdown.total;
+      scoreBase = breakdown.total;
+      points = isBridge ? bridgeScoreFrom(breakdown.total) : breakdown.total;
       state.score += points;
       state.used.add(real.name);
-      const deadEnd = engine.isDeadEnd(real.name, { used: state.used, dueum: dueumOn });
-      if (deadEnd) {
-        state.deadEnds += 1;
-        bonus = DEAD_END_BONUS;
-        state.score += bonus;
+      if (isBridge) {
+        // 다리 잇기 보너스: 한방 판정 없이 ×1.5 점수만 었고, 정답 브랜드의 끝 글자로 체인을 잇는다.
+        state.bridgeTotal += 1;
+        state.bridgeCorrect += 1;
+        state.chain.push({ brand: real, role: 'bridge', points, bonus: 0, deadEnd: false, isBridge: true });
+      } else {
+        const deadEnd = engine.isDeadEnd(real.name, { used: state.used, dueum: dueumOn });
+        if (deadEnd) {
+          state.deadEnds += 1;
+          bonus = DEAD_END_BONUS;
+          state.score += bonus;
+        }
+        state.chain.push({ brand: real, role: 'player', points, bonus, deadEnd });
+        // 한방(막힘)이면 새 인기 브랜드로 점프해 런을 이어 간다.
+        if (deadEnd) pushFreshSeed('bonus');
+        // v7: 5연속 콤보마다 다리 잇기 보너스 문제가 깜짝 등장한다.
+        if (bridgeBonusEvery > 0 && !deadEnd && state.combo % bridgeBonusEvery === 0) pendingBridge = true;
       }
-      state.chain.push({ brand: real, role: 'player', points, bonus, deadEnd });
-      // 한방(막힘)이면 새 인기 브랜드로 점프해 런을 이어 간다.
-      if (deadEnd) pushFreshSeed('bonus');
     } else {
       state.combo = 0;
       state.hearts -= 1;
       if (timedOut) state.timeouts += 1;
       else state.wrong += 1;
       state.used.add(real.name);
-      const deadEnd = engine.isDeadEnd(real.name, { used: state.used, dueum: dueumOn });
-      state.chain.push({ brand: real, role: 'missed', points: 0, bonus: 0, deadEnd });
-      if (deadEnd) pushFreshSeed('bonus');
+      if (isBridge) {
+        state.bridgeTotal += 1;
+        state.chain.push({ brand: real, role: 'missed', points: 0, bonus: 0, deadEnd: false, isBridge: true });
+      } else {
+        const deadEnd = engine.isDeadEnd(real.name, { used: state.used, dueum: dueumOn });
+        state.chain.push({ brand: real, role: 'missed', points: 0, bonus: 0, deadEnd });
+        if (deadEnd) pushFreshSeed('bonus');
+      }
+      pendingBridge = false;
     }
 
     const reveal = {
@@ -478,6 +528,10 @@ export function createSession(engine, {
       deadEnd: correct && bonus > 0,
       points,
       bonus,
+      scoreBase,
+      multiplier: isBridge ? BRIDGE_BONUS_MULTIPLIER : 1,
+      isBridge,
+      bridge: isBridge ? turn.bridge : null,
       heartsLeft: state.hearts,
       gameOver: state.hearts <= 0,
     };
@@ -491,6 +545,10 @@ export function createSession(engine, {
       deadEnd: reveal.deadEnd,
       points,
       bonus,
+      scoreBase,
+      multiplier: reveal.multiplier,
+      isBridge,
+      bridge: reveal.bridge,
       heartsLeft: state.hearts,
     });
     state.phase = 'revealed';
@@ -526,6 +584,11 @@ export function createSession(engine, {
       state.turn = null;
       return state.status;
     }
+    if (pendingBridge) {
+      pendingBridge = false;
+      startBridgeBonusTurn();
+      return state.phase;
+    }
     startTurn();
     return state.phase;
   }
@@ -551,7 +614,8 @@ export function createSession(engine, {
   function shareText() {
     const fooled = fooledFake();
     const tail = fooled ? `${fooled}에 속았어요` : '한 번도 안 속았어요';
-    return `브랜드 말잇기 ${state.correct}연속! · ${state.score}점 · ${tail} · 출처: GenRank.com`;
+    const bridgeTail = state.bridgeTotal > 0 ? ` · ${bridgeResultLine(state.bridgeCorrect, state.bridgeTotal)}` : '';
+    return `브랜드 말잇기 ${state.correct}연속! · ${state.score}점${bridgeTail} · ${tail} · 출처: GenRank.com`;
   }
 
   return {

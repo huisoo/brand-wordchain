@@ -154,8 +154,9 @@ const app = {
     refreshRetention();
     renderSide();
   },
-  onDailyComplete({ dateKey, correct, total, score, pattern }) {
-    dailyRecord = applyDailyResult(dailyRecord, dateKey, { correct, total, score, pattern });
+  onDailyComplete({ dateKey, correct, total, score, pattern, bridgeCorrect = 0, bridgeTotal = 0 }) {
+    // v7: 다리 잇기 성공 N/2 를 기록·공유 문구·이미 완료 화면까지 유지한다.
+    dailyRecord = applyDailyResult(dailyRecord, dateKey, { correct, total, score, pattern, bridgeCorrect, bridgeTotal });
     saveDaily();
     refreshRetention();
     return dailyRecord;

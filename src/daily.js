@@ -2,6 +2,12 @@
 // Runs in Node tests and the browser. All dates are computed from the KST (UTC+9) calendar.
 
 import { createRng } from './engine.js';
+import {
+  DAILY_BRIDGE_COUNT,
+  DAILY_WORD_COUNT,
+  bridgeResultLine,
+  pickSeededBridgePuzzles,
+} from './bridge.js';
 
 export const DAILY_COUNT = 5;
 export const DAILY_STORAGE_KEY = 'bw:daily';
@@ -115,6 +121,8 @@ export function parseDailyRecord(raw) {
         total: Math.max(1, Math.floor(Number(lr.total) || DAILY_COUNT)),
         score: Math.max(0, Math.floor(Number(lr.score) || 0)),
         pattern: typeof lr.pattern === 'string' ? [...lr.pattern].slice(0, 12).join('') : '',
+        bridgeCorrect: Math.max(0, Math.floor(Number(lr.bridgeCorrect) || 0)),
+        bridgeTotal: Math.max(0, Math.floor(Number(lr.bridgeTotal) || 0)),
       };
     }
     return { lastDate, streak, best, lastResult };
@@ -156,6 +164,8 @@ export function applyDailyResult(record, dateKey, result) {
       total,
       score,
       pattern: typeof result?.pattern === 'string' ? result.pattern : '',
+      bridgeCorrect: Math.max(0, Math.floor(Number(result?.bridgeCorrect) || 0)),
+      bridgeTotal: Math.max(0, Math.floor(Number(result?.bridgeTotal) || 0)),
     },
   };
 }
@@ -232,11 +242,45 @@ export function pickDailyTheme(engine, dateKey = kstDateKey()) {
 }
 
 export function dailyShareText(dateKey, result, streak) {
+  const bridgeTotal = Math.max(0, Math.floor(Number(result?.bridgeTotal) || 0));
+  const bridgeLine = bridgeTotal > 0 ? bridgeResultLine(result?.bridgeCorrect, bridgeTotal) : '';
   const lines = [
     `브랜드 말잇기 오늘의 5문제 · ${dateKey}`,
     `${result.pattern} ${result.correct}/${result.total} · ${result.score}점`,
+    bridgeLine,
     streak > 0 ? `연속 ${streak}일` : '',
     'https://brand-wordchain.vercel.app',
   ].filter(Boolean);
   return lines.join('\n');
+}
+
+// ---- v7 다리 잇기 (오늘의 5문제 4·5번) -----------------------------------
+
+/**
+ * 오늘의 5문제 v7 한 흐름 구성:
+ *   1~3번  기존 끝말잇기 워밍업 (pickDailyBrands 상위 3개)
+ *   4~5번  다리 잇기 실전 — daily seed 로 결정되는 1칸 브리지 2문제
+ * Same dateKey + same dataset → always the same 5-item queue (친구 도전장 날짜 시드도 동일).
+ */
+export function dailyQuizQueue(engine, dateKey, { dueum = true } = {}) {
+  const words = pickDailyBrands(engine, dateKey, DAILY_COUNT)
+    .slice(0, DAILY_WORD_COUNT)
+    .map((b) => b.name);
+  const bridges = pickSeededBridgePuzzles(engine, `bridge:daily:${dateKey}`, DAILY_BRIDGE_COUNT, {
+    dueum,
+    exclude: new Set(words),
+  });
+  return queueFromParts(words, bridges);
+}
+
+/** Mix word-chain brand names (Q1~3) and pre-built bridge puzzles (Q4~5) into session queue items. */
+export function queueFromParts(words = [], bridges = []) {
+  return [
+    ...words.map((name) => ({ type: 'word', name })),
+    ...bridges.map((puzzle) => ({
+      type: 'bridge',
+      middle: puzzle.real.name,
+      puzzle,
+    })),
+  ];
 }

@@ -4800,3 +4800,420 @@ button.choice-card:hover .choice-go {
   border-radius: 20px;
   box-shadow: none;
 }
+
+/* ==========================================================================
+   v7 — 다리 잇기 (1칸 브리지) · 연습 카드 · 연결 근거 · 결과 한 줄
+   Toss Light Clean 유지: #FFFFFF 카드 · #F9FAFB 채움 · #3182F6 단일 포인트
+   ========================================================================== */
+
+/* ---- bridge card head ---------------------------------------------------- */
+
+.bridge-card {
+  display: block;
+}
+
+.bridge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.bridge-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--blue-wash);
+  color: var(--blue-deep);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.bridge-badge--practice {
+  background: var(--green-fill);
+  color: var(--green);
+}
+
+.bridge-badge--off {
+  background: #eceff2;
+  color: var(--ink-2);
+  font-weight: 700;
+}
+
+.bridge-hearts {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--fill);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.bridge-hearts .heart {
+  font-size: 14px;
+}
+
+.bridge-q {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.bridge-q strong {
+  color: var(--blue);
+  font-weight: 800;
+}
+
+/* ---- 3-slot bridge: [A] → [ ? ] → [B] ----------------------------------- */
+
+.bridge-slots {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  margin-bottom: 14px;
+}
+
+.bridge-slot {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 86px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--fill);
+  text-align: center;
+  text-decoration: none;
+}
+
+a.bridge-slot:hover {
+  border-color: var(--blue);
+}
+
+.bridge-slot__role {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-3);
+}
+
+.bridge-slot__name {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.bridge-slot__meta {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ink-3);
+}
+
+.bridge-slot--blank {
+  flex: 0.85 1 0;
+  border: 1.5px dashed var(--blue);
+  background: var(--blue-wash);
+}
+
+.bridge-slot--blank .bridge-slot__role {
+  color: var(--blue-deep);
+}
+
+.bridge-slot--blank .bridge-slot__name {
+  font-size: 26px;
+  line-height: 1;
+  color: var(--blue);
+}
+
+.bridge-slot--blank.is-filled {
+  border-style: solid;
+}
+
+.bridge-slot--blank.is-filled .bridge-slot__name {
+  font-size: 15px;
+}
+
+.bridge-slot--blank.is-correct {
+  border-color: rgba(5, 150, 105, 0.45);
+  background: var(--green-fill);
+}
+
+.bridge-slot--blank.is-correct .bridge-slot__name,
+.bridge-slot--blank.is-correct .bridge-slot__role {
+  color: var(--green);
+}
+
+.bridge-slot--blank.is-miss {
+  border-color: rgba(240, 68, 82, 0.4);
+  background: var(--red-fill);
+}
+
+.bridge-slot--blank.is-miss .bridge-slot__name,
+.bridge-slot--blank.is-miss .bridge-slot__role {
+  color: var(--red);
+}
+
+.bridge-arrow {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-3);
+}
+
+/* ---- bridge feedback: beat banner · evidence ----------------------------- */
+
+.beat-banner--bridge {
+  border-left-color: var(--blue);
+  background: var(--blue-wash);
+  color: var(--blue-deep);
+}
+
+.beat-banner--bridge strong {
+  color: var(--blue-deep);
+}
+
+.bridge-mult {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 800;
+  vertical-align: 1px;
+}
+
+.beat-banner--practice-miss {
+  border-left-color: var(--line-strong);
+  background: var(--fill);
+  color: var(--ink);
+}
+
+.bridge-evidence {
+  margin-top: 10px;
+  padding: 12px 13px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--fill);
+  animation: fadeUp 0.18s ease both;
+}
+
+.bridge-evidence__title {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink-3);
+}
+
+.bridge-evidence__chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 2px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.bridge-evidence__step {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 4px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  text-align: center;
+}
+
+.bridge-evidence__step--middle {
+  border-color: rgba(49, 130, 246, 0.45);
+  background: var(--blue-wash);
+}
+
+.bridge-evidence__role {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink-3);
+}
+
+.bridge-evidence__step--middle .bridge-evidence__role {
+  color: var(--blue-deep);
+}
+
+.bridge-evidence__name {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.bridge-evidence__name:hover {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bridge-evidence__meta {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--ink-2);
+}
+
+.bridge-evidence__arrow {
+  flex: 0 0 auto;
+  padding: 0 1px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.bridge-evidence__note {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.bridge-evidence__note b {
+  color: var(--blue-deep);
+  font-weight: 800;
+}
+
+.bridge-evidence__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.bridge-evidence__link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bridge-next-btn {
+  margin-top: 12px;
+}
+
+.reveal-panel--bridge .bridge-evidence {
+  background: var(--card);
+  margin-bottom: 12px;
+}
+
+.practice-skip {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  text-align: center;
+}
+
+/* ---- practice HUD (타이머 OFF) ------------------------------------------- */
+
+.hud--practice .stat__value--off,
+.stat__value--off {
+  color: var(--ink-3);
+  font-size: 18px;
+  letter-spacing: 0;
+}
+
+.timer-bar--off {
+  background: repeating-linear-gradient(90deg, #e8ebee 0 8px, transparent 8px 14px);
+}
+
+.timer-bar--off .timer-bar__fill {
+  background: transparent;
+}
+
+/* ---- bridge result line · review rows · strip tag ------------------------ */
+
+.bridge-result-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--blue-wash);
+  color: var(--blue-deep);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.bridge-mini-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.bridge-result-line .bridge-mini-tag {
+  background: #ffffff;
+  color: var(--blue-deep);
+}
+
+.review-bridge-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+
+.review-item--bridge {
+  background: var(--fill);
+  border-radius: 12px;
+}
+
+.review-item--bridge .review-meta {
+  display: block;
+}
+
+.chain-item--bridge .chain-avatar {
+  background: var(--blue-wash);
+  color: var(--blue-deep);
+}

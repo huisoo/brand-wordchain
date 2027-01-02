@@ -7,7 +7,8 @@
 //   • <target> is the score to beat (optional). No server, no login.
 //   • <name> is an optional nickname shown on the challenge banner.
 
-import { pickBrandsBySeed, pickDailyBrands, dailySeed, kstDateKey } from './daily.js';
+import { pickBrandsBySeed, pickDailyBrands, dailySeed, kstDateKey, dailyQuizQueue, queueFromParts } from './daily.js';
+import { DAILY_BRIDGE_COUNT, DAILY_WORD_COUNT, pickSeededBridgePuzzles } from './bridge.js';
 
 export const CHALLENGE_COUNT = 5;
 export const CHALLENGE_NAME_MAX = 12;
@@ -55,6 +56,25 @@ export function challengeBrandNames(engine, seed, count = CHALLENGE_COUNT) {
   const dateKey = dateKeyFromSeed(safe);
   if (dateKey) return pickDailyBrands(engine, dateKey, count).map((b) => b.name);
   return pickBrandsBySeed(engine, `challenge:${safe}`, count).map((b) => b.name);
+}
+
+/**
+ * v7 친구 도전장 queue — same 5-question flow as 오늘의 5문제:
+ *   날짜 시드(YYYYMMDD) → 오늘의 5문제와 완전히 같은 queue (1~3번 끝말잇기 + 4~5번 다리 잇기)
+ *   임의 시드           → 그 시드의 1~3번 끝말잇기 + 시드로 고정된 다리 잇기 2문제
+ * Same seed → identical questions, choices and order for both players.
+ */
+export function challengeQuizQueue(engine, seed, { dueum = true } = {}) {
+  const safe = sanitizeSeed(seed);
+  if (!safe) return [];
+  const dateKey = dateKeyFromSeed(safe);
+  if (dateKey) return dailyQuizQueue(engine, dateKey, { dueum });
+  const words = challengeBrandNames(engine, safe, CHALLENGE_COUNT).slice(0, DAILY_WORD_COUNT);
+  const bridges = pickSeededBridgePuzzles(engine, `bridge:challenge:${safe}`, DAILY_BRIDGE_COUNT, {
+    dueum,
+    exclude: new Set(words),
+  });
+  return queueFromParts(words, bridges);
 }
 
 /** Nickname: trimmed, control chars removed, max 12 code points, or null. */
