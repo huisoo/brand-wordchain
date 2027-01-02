@@ -59,6 +59,29 @@ export function metaHTML(brand, { deadEnd = false } = {}) {
   ].filter(Boolean).join('');
 }
 
+/**
+ * 「어떤 브랜드?」 lookup strip — only uses real snapshot fields (catName / rank / score / url)
+ * and the prerendered /b/{slug} brand page, so it adds zero outside information.
+ * Rendered as inline <span>s so it can sit inside review rows as well as reveal panels.
+ */
+export function brandLookupHTML(brand, { tone = 'miss', compact = false } = {}) {
+  if (!brand || !brand.name) return '';
+  const slug = brand.slug || brand.name;
+  const cat = brand.catName ? esc(brand.catName) : '';
+  const rank = brand.rank != null && brand.rank !== '' ? `#${esc(String(brand.rank))}` : '';
+  const meta = [cat, rank].filter(Boolean).join(' ');
+  const score = Number.isFinite(Number(brand.score)) ? `<span class="brand-lookup__score">주간 ${formatNumber(brand.score)}점</span>` : '';
+  return `<span class="brand-lookup brand-lookup--${esc(tone)}${compact ? ' brand-lookup--compact' : ''}" data-brand-lookup data-brand="${esc(brand.name)}">
+        <span class="brand-lookup__line">
+          <span class="brand-lookup__q">어떤 브랜드? · ${meta}</span>${score}
+        </span>
+        <span class="brand-lookup__actions">
+          <a class="brand-lookup__cta" href="/b/${encodeURIComponent(slug)}" aria-label="‘${esc(brand.name)}’ 도감 보기">도감 보기 →</a>
+          <a class="brand-lookup__ext" ${linkAttrs(brand.url)}>GenRank.com 상세 ↗</a>
+        </span>
+      </span>`;
+}
+
 export function brandCardHTML(brand, engine, { label = '브랜드', tone = 'plain' } = {}) {
   const dead = engine.isDeadEnd(brand.name);
   return `

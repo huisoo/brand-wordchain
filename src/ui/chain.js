@@ -11,6 +11,7 @@ import {
   esc,
   metaHTML,
   brandCardHTML,
+  brandLookupHTML,
   shareOrCopy,
   toast,
   roParticle,
@@ -674,6 +675,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           <p class="reveal-desc">${desc}</p>
         </div>
         ${brandCardHTML(reveal.real, engine, { label: '진짜 브랜드', tone: 'miss' })}
+        ${brandLookupHTML(reveal.real, { tone: 'miss' })}
         <div class="round-points is-zero">
           ${roundLine}
         </div>
@@ -792,6 +794,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           <p class="reveal-desc">${pickedLine}‘${esc(reveal.real.name)}’${eunNeun(reveal.real.name)} ‘${esc(turn.left.name)}’의 끝 글자와 ‘${esc(turn.right.name)}’의 첫 글자를 이어 줘요.</p>
         </div>
         ${bridgeEvidenceHTML(turn)}
+        ${brandLookupHTML(reveal.real, { tone: 'miss' })}
         <button type="button" class="primary-btn primary-btn--wide" data-action="advance">${esc(bridgeNextLabel(reveal))} <span aria-hidden="true">→</span></button>
       </div>`;
   }
@@ -865,6 +868,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           <span>연습이에요 · 하트는 그대로, 점수도 그대로예요</span>
         </div>`}
         ${bridgeEvidenceHTML(turn)}
+        ${!p.correct ? brandLookupHTML(turn.real, { tone: 'miss' }) : ''}
         <button type="button" class="primary-btn primary-btn--wide bridge-next-btn" data-action="practice-start">${esc(BRIDGE_PRACTICE_START_LABEL)} <span aria-hidden="true">→</span></button>`
       : `<button type="button" class="text-btn practice-skip" data-action="practice-skip">${esc(BRIDGE_PRACTICE_SKIP_LABEL)}</button>`;
     return `
@@ -922,13 +926,14 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       ? `다리 잇기 · ${esc(b.left.catName)} #${esc(b.left.rank)} → ${esc(b.middle.catName)} #${esc(b.middle.rank)} → ${esc(b.right.catName)} #${esc(b.right.rank)}`
       : `${esc(row.real.catName)} · #${esc(row.real.rank)}`;
     const fakes = row.correct ? '' : `<small class="review-fakes">짝퉁: ${esc(row.fakeNames.join(' · '))}</small>`;
+    const lookup = row.correct ? '' : brandLookupHTML(b?.middle || row.real, { tone: 'miss', compact: true });
     return `
       <li class="review-item review-item--bridge ${row.correct ? 'is-correct' : 'is-miss'}">
         <span class="review-mark" aria-hidden="true">${iconMark}</span>
         <span class="review-flow">
           ${flow}
           <span class="review-meta">${metaLine}</span>
-          ${tag}${fakes}
+          ${tag}${fakes}${lookup}
         </span>
         <span class="review-pts">${row.points > 0 ? `+${row.points}` : '0'}</span>
       </li>`;
@@ -944,13 +949,14 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           ? '<span class="fooled-tag">시간 초과</span>'
           : `<span class="fooled-tag">‘${esc(row.pickedName)}’에 속음</span>`;
       const fakes = row.correct ? '' : `<small class="review-fakes">짝퉁: ${esc(row.fakeNames.join(' · '))}</small>`;
+      const lookup = row.correct ? '' : brandLookupHTML(row.real, { tone: 'miss', compact: true });
       return `
         <li class="review-item ${row.correct ? 'is-correct' : 'is-miss'}">
           <span class="review-mark" aria-hidden="true">${iconMark}</span>
           <span class="review-flow">
             <a class="review-answer" ${linkAttrs(row.real.url)} title="GenRank.com에서 보기">${esc(row.real.name)} ↗</a>
             <span class="review-meta">${esc(row.real.catName)} · #${esc(row.real.rank)}</span>
-            ${tag}${fakes}
+            ${tag}${fakes}${lookup}
           </span>
           <span class="review-pts">${row.points + row.bonus > 0 ? `+${row.points + row.bonus}` : '0'}</span>
         </li>`;
