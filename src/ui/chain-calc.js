@@ -9,7 +9,7 @@ import {
   chainShareText,
   computeChainCalc,
 } from '../chain-calc.js';
-import { esc, linkAttrs, copyToClipboard, toast } from './dom.js';
+import { esc, linkAttrs, shareOrCopy, toast } from './dom.js';
 import { brandHref } from './collection.js';
 import { emptyStateHTML } from './empty.js';
 
@@ -320,11 +320,14 @@ export function createChainCalcView(root, engine, app, getGraph = () => null) {
     }
     if (event.target.closest('[data-action="calc-share"]')) {
       if (!state.result) return;
-      const text = chainShareText(state.result);
-      copyToClipboard(text).then((ok) => {
-        if (ok) {
-          toast(`체인 공유 문구를 복사했어요 — ‘${state.result.start.name}’ ${formatNumber(state.result.length)}개 · 상위 ${state.result.rarity.topPct}%`, 2600);
-        } else {
+      const calc = state.result;
+      const text = chainShareText(calc);
+      shareOrCopy({ text }).then((result) => {
+        if (result === 'shared') {
+          toast('공유했어요.');
+        } else if (result === 'copied') {
+          toast(`체인 공유 문구를 복사했어요 — ‘${calc.start.name}’ ${formatNumber(calc.length)}개 · 상위 ${calc.rarity.topPct}%`, 2600);
+        } else if (result === 'failed') {
           toast('복사하지 못했어요. 링크를 길게 눌러 복사해 주세요.', 3200);
         }
       });

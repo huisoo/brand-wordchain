@@ -116,6 +116,37 @@ export async function copyToClipboard(text) {
   }
 }
 
+/**
+ * Share via the OS share sheet (navigator.share) when the browser supports it,
+ * and fall back to the existing clipboard copy otherwise.
+ * Empty/absent title·text·url fields are left out of the share payload.
+ * Resolves to 'shared' | 'cancelled' | 'copied' | 'failed'.
+ *   - user dismissed the sheet (AbortError) -> 'cancelled' (no toast, no copy)
+ *   - unsupported / other share error -> copyToClipboard(copyText ?? text ?? url ?? title)
+ */
+export async function shareOrCopy({ title, text, url, copyText } = {}) {
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  if (nav && typeof nav.share === 'function') {
+    const payload = {};
+    if (title) payload.title = title;
+    if (text) payload.text = text;
+    if (url) payload.url = url;
+    if (Object.keys(payload).length > 0) {
+      try {
+        await nav.share(payload);
+        return 'shared';
+      } catch (err) {
+        if (err && err.name === 'AbortError') return 'cancelled';
+        // Any other failure (NotAllowedError, TypeError, …) falls through to copy.
+      }
+    }
+  }
+  const fallback = copyText != null ? copyText : (text || url || title || '');
+  if (!fallback) return 'failed';
+  const ok = await copyToClipboard(fallback);
+  return ok ? 'copied' : 'failed';
+}
+
 export function icon(name, size = 16) {
   const common = `width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
   switch (name) {

@@ -11,7 +11,7 @@ import {
   esc,
   metaHTML,
   brandCardHTML,
-  copyToClipboard,
+  shareOrCopy,
   toast,
   roParticle,
   eunNeun,
@@ -1482,8 +1482,10 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
       }
       if (action === 'copy-share') {
         const text = root.querySelector('.share-box__text')?.textContent || '';
-        copyToClipboard(text).then((ok) => {
-          toast(ok ? '공유 문구를 복사했어요.' : '복사하지 못했어요. 문구를 길게 눌러 복사해 주세요.');
+        shareOrCopy({ text }).then((result) => {
+          if (result === 'shared') toast('공유했어요.');
+          else if (result === 'copied') toast('공유 문구를 복사했어요.');
+          else if (result === 'failed') toast('복사하지 못했어요. 문구를 길게 눌러 복사해 주세요.');
         });
         return;
       }
@@ -1502,9 +1504,15 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
           toast('도전장 링크를 만들지 못했어요.');
           return;
         }
-        copyToClipboard(url).then((ok) => {
-          if (ok) toast(`도전장 링크를 복사했어요 — ${target != null ? `목표 ${formatNumber(target)}점, ` : ''}같은 5문제로 친구와 승부!`, 2600);
-          else toast(`링크를 복사하지 못했어요: ${url}`, 5000);
+        shareOrCopy({
+          title: '브랜드 말잇기 도전장',
+          text: target != null ? `같은 5문제로 승부! 목표 ${formatNumber(target)}점` : '같은 5문제로 승부!',
+          url,
+          copyText: url,
+        }).then((result) => {
+          if (result === 'shared') toast('공유했어요.', 2400);
+          else if (result === 'copied') toast(`도전장 링크를 복사했어요 — ${target != null ? `목표 ${formatNumber(target)}점, ` : ''}같은 5문제로 친구와 승부!`, 2600);
+          else if (result === 'failed') toast(`링크를 복사하지 못했어요: ${url}`, 5000);
         });
         return;
       }

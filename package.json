@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/prerender.mjs",
     "preview": "vite preview",
-    "test": "node --test tests/engine.test.mjs tests/v2.test.mjs tests/v3.test.mjs tests/v4.test.mjs tests/v5.test.mjs tests/bridge.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/v2.test.mjs tests/v3.test.mjs tests/v4.test.mjs tests/v5.test.mjs tests/bridge.test.mjs tests/share.test.mjs",
     "data": "python3 scripts/build_game_data.py",
     "og": "python3 scripts/make_og_image.py",
     "verify": "python3 scripts/verify_ui.py",
