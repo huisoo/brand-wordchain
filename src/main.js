@@ -235,6 +235,20 @@ function renderBootError(error) {
   if (retry) retry.addEventListener('click', () => boot());
 }
 
+// 빈 결과(Empty State): 요청은 성공했지만 스냅샷의 brands 배열이 비어 있을 때.
+// 실패(renderBootError)와 구분해 안내하고, 같은 요청을 다시 보내는 복구 액션을 준다.
+function renderBootEmpty() {
+  appEl.innerHTML = `
+    <div class="boot boot--empty" role="status" data-empty-state="snapshot">
+      ${logoMark(52)}
+      <p class="boot__title">아직 불러온 브랜드가 없어요</p>
+      <p class="boot__msg">이번 주 GenRank 스냅샷의 브랜드 목록이 비어 있어요. 잠시 후 다시 시도해 주세요.<br />문제가 계속되면 <a class="inline-link" href="${GENRANK_URL}" target="_blank" rel="noopener noreferrer">GenRank.com</a>에서 이번 주 순위를 확인할 수 있어요.</p>
+      <button type="button" class="primary-btn" id="boot-retry" data-retry-load>다시 불러오기</button>
+    </div>`;
+  const retry = document.getElementById('boot-retry');
+  if (retry) retry.addEventListener('click', () => boot());
+}
+
 function tabsHTML() {
   const tabs = [
     { id: 'play', label: '무한 도전' },
@@ -648,7 +662,13 @@ async function boot() {
     const res = await fetch(url, { cache: 'no-cache' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     dataset = await res.json();
-    engine = createEngine(dataset.brands);
+    // 빈 결과: 응답은 왔지만 브랜드가 0개면 게임을 만들 수 없으므로 전용 Empty State로 안내한다.
+    const brands = Array.isArray(dataset?.brands) ? dataset.brands : [];
+    if (brands.length === 0) {
+      renderBootEmpty();
+      return;
+    }
+    engine = createEngine(brands);
     insights = computeWeeklyInsights(dataset);
     app.snapshot = {
       weekStart: dataset.weekStart || '',

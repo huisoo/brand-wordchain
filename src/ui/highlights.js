@@ -74,5 +74,6 @@ export function highlightsBoardHTML(report, { id = 'hl-title' } = {}) {
         <p class="panel-lead">GenRank 주간 스냅샷(${esc(snap.weekStart || '')} / ${esc(snap.weekLabel || '')})의 브랜드 이름만으로 ‘끝 글자 → 첫 글자’ 그래프(${formatNumber(report.nodes)}개 노드 · ${formatNumber(report.edges)}개 엣지)를 만들어 찾은 이번 주 발견이에요. 모든 숫자는 스냅샷에서 실시간으로 계산합니다.</p>
         <ol class="hl-list">${list.map((h, i) => highlightCardHTML(h, i)).join('')}
         </ol>
+        <p class="hl-guide-line"><a class="inline-link" href="/guide">플레이 방법·점수 공식 보기 →</a></p>
       </section>`;
 }

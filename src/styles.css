@@ -2945,6 +2945,18 @@ a.choice-card--revealed.is-real:hover {
   margin-top: 10px;
 }
 
+/* v6 — 목록형 데이터가 0건일 때의 한 줄 안내 */
+.empty-inline {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  background: var(--fill);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -3851,6 +3863,15 @@ a.choice-card--revealed.is-real:hover {
   color: var(--blue-deep);
 }
 
+/* v6 — 결과 화면 다음 행동 링크 목록에 붙는 /guide 보조 링크 */
+.funnel__link--guide {
+  color: var(--ink-2);
+}
+
+.funnel__link--guide:hover {
+  color: var(--blue);
+}
+
 .summary-more {
   margin-top: 12px;
   padding-top: 10px;
@@ -4563,6 +4584,14 @@ button.choice-card:hover .choice-go {
   margin: 10px 0 0;
   padding: 0;
   list-style: none;
+}
+
+/* v6 — 데이터 탭 핵심 발견 보드 끝의 /guide 링크 한 줄 */
+.hl-guide-line {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: right;
 }
 
 .hl-card {

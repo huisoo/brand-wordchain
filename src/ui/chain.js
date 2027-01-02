@@ -763,6 +763,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
     const links = `<div class="funnel__links">
       ${linkBrand ? `<a class="funnel__link" ${linkAttrs(linkBrand.url)}>오늘 발견한 브랜드 ‘${esc(linkBrand.name)}’ GenRank에서 보기 ↗</a>` : ''}
       <button type="button" class="funnel__link" data-open-data>발견 리포트 전체 보기 →</button>
+      <a class="funnel__link funnel__link--guide" href="/guide">플레이 방법·점수 공식 보기 →</a>
     </div>`;
 
     const nextStepLead = missedCount > 0
@@ -1013,6 +1014,7 @@ export function mountGame(root, engine, app, { autoStart = true, idPrefix = '' }
               <div class="funnel__links">
                 ${themeBrand ? `<a class="funnel__link" ${linkAttrs(themeBrand.url)}>오늘의 테마 브랜드 ‘${esc(themeBrand.name)}’ GenRank에서 보기 ↗</a>` : ''}
                 <button type="button" class="funnel__link" data-open-data>발견 리포트 전체 보기 →</button>
+                <a class="funnel__link funnel__link--guide" href="/guide">플레이 방법·점수 공식 보기 →</a>
               </div>
             </div>
           </div>

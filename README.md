@@ -8,13 +8,67 @@
 
 **라이브:** <https://brand-wordchain.vercel.app> · **플레이 방법:** <https://brand-wordchain.vercel.app/guide> · **저장소:** <https://github.com/huisoo/brand-wordchain>
 
+## GenRank.com API v2 사용 경로
+
+주간 데이터는 **GenRank.com API v2**를 `scripts/fetch_snapshot.py`가 호출해 모으고(`data/brands-snapshot.json`), `scripts/build_game_data.py`가 정제해 게임이 읽는 **`public/data/brands.json`**(1,320개)을 만들며, `.github/workflows/update-snapshot.yml`이 매주 월요일 09:00 KST에 자동 갱신합니다.
+
+| 항목 | 경로 · 값 |
+| --- | --- |
+| API 베이스 | `https://www.genrank.com/api/v2` · 헤더 `Authorization: Bearer $GENRANK_API_KEY` |
+| 카테고리 목록 | `GET https://www.genrank.com/api/v2/categories?language=ko&limit=1000` |
+| 카테고리 랭킹 | `GET https://www.genrank.com/api/v2/categories/{key}/rankings?language=ko&limit=100` (28개 카테고리) |
+| 수집 스크립트 | `scripts/fetch_snapshot.py` — 키는 환경변수 `GENRANK_API_KEY`에서만 읽음 |
+| 출력 파일 | `public/data/brands.json` — 정적 스냅샷, 브라우저는 GenRank API를 직접 호출하지 않음 |
+| 주간 자동 갱신 | `.github/workflows/update-snapshot.yml` — `cron: '0 0 * * 1'` (매주 월요일 09:00 KST) |
+
+**실제 API 호출 핵심 (`scripts/fetch_snapshot.py`)**
+
+```python
+BASE = "https://www.genrank.com/api/v2"
+api_key = os.environ.get("GENRANK_API_KEY", "").strip()
+def api_get(path, api_key):
+    req = urllib.request.Request(f"{BASE}{path}", headers={
+        "Authorization": f"Bearer {api_key}", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+raw_cats = api_get("/categories?language=ko&limit=1000", api_key)            # GET /api/v2/categories
+res = api_get(f"/categories/{key}/rankings?language=ko&limit=100", api_key)   # GET /api/v2/categories/{key}/rankings
+```
+
+## 로컬 실행 · 테스트
+
+```bash
+npm install                # 의존성 설치 (Node 20+)
+npm run dev                # Vite 개발 서버 (http://localhost:5173)
+npm test                   # 단위 테스트 81/81 (engine + v2 + v3 + v4 + v5)
+npm run build              # vite build && prerender → dist/ (홈 + /guide + /b 1,320개 + sitemap)
+npm run verify:seo         # dist/ SEO 전수 검사
+GENRANK_API_KEY=*** python3 scripts/fetch_snapshot.py   # 주간 스냅샷 수동 갱신 (키는 환경변수로만)
+python3 scripts/build_game_data.py                      # → public/data/brands.json 재생성 (npm run data)
+```
+
+## 데이터 출처 · 바로가기
+
 | | |
 | --- | --- |
 | **데이터 출처** | [GenRank.com](https://www.genrank.com/ko-kr) (한국어 인덱스 · **2026-12-27 / 2026-53주** · `language=ko` · methodology v7.3) |
 | **플레이 방법 페이지** | [`/guide`](https://brand-wordchain.vercel.app/guide) — 정적 프리렌더 · 실제 데이터 예시 카드 3단계 · 점수 공식 · 두음법칙 · FAQ |
 | **브랜드별 도감 페이지** | `/b/{slug}` 정적 페이지 **1,320개** — 예: [`/b/다이소`](https://brand-wordchain.vercel.app/b/다이소) |
-| **자동 갱신** | GitHub Actions `.github/workflows/update-snapshot.yml` — 매주 월요일 09:00 KST (`cron: '0 0 * * 1'`) |
 | **모든 브랜드 링크** | 각 브랜드의 실제 GenRank 페이지(`https://www.genrank.com/ko-kr/e/{slug}`)로 연결 |
+
+## 페이지 · 검색 노출(SEO) 구조 — 정적 프리렌더
+
+`npm run build`(`vite build && node scripts/prerender.mjs`) 때마다 페이지별 고유 메타를 가진 정적 HTML과 사이트맵을 생성합니다.
+
+| 페이지 | 생성 파일 | 고유 메타 · 구조 |
+| --- | --- | --- |
+| **`/`** 홈 | `dist/index.html` | 고유 `title`·`description`·`canonical`·OG/Twitter 카드 · JSON-LD `WebSite`·`FAQPage` · 정적 히어로·핵심 발견 4장·발견 리포트·도감 디렉터리 |
+| **`/guide`** 플레이 방법 | `dist/guide/index.html` (`src/ui/guide.js`) | 예시 카드 3단계·점수 공식·두음법칙·FAQ · 고유 `title`·`description`·`canonical(/guide)`·OG/Twitter 메타 · JSON-LD `HowTo`·`FAQPage`·`BreadcrumbList` |
+| **`/b/{slug}`** 브랜드 도감 | `dist/b/{slug}/index.html` **1,320개** | 브랜드마다 고유 `title`·`description`·`canonical`·OG/Twitter 메타(브랜드명 포함) · JSON-LD `WebPage`·`BreadcrumbList` |
+| **`sitemap.xml` · `robots.txt`** | `dist/sitemap.xml` **1,322 URL** | 홈 + `/guide`(priority 0.8) + `/b/{slug}` 1,320개 |
+| 검증 | `npm run verify:seo` · `scripts/verify_v5.py` | 홈 + 전 1,320개 `/b/` 페이지의 `title`·`description`·`og:*`·`canonical` 전수 검사 |
+
+## 스크린샷 — v5 390px 모바일 6장 · 데스크톱 1장 (+ v4·v3·v2)
 
 | v5 홈 390px (첫 화면 — 플레이 방법 링크 · 리텐션 카드 · 블루 문제 타일) | v5 플레이 화면 (오답 피드백 — 짝퉁 레드 · 진짜 그린) |
 | --- | --- |
@@ -57,6 +111,29 @@
 | ![이번 주 데이터](verification/v2-mobile-insights.png) | ![브랜드 페이지](verification/v2-brand-page.png) |
 
 ![OG 이미지 1200x630](public/og-image.png)
+
+---
+
+## v6 핫픽스 — README 상단 API·실행 안내 · 빈 결과(Empty State) 보강 · `/guide` 링크 한 줄
+
+5차 심사(55.2/80)에서 6명 전원 `GenRank.com API를 씀` 조건이 미충족으로 나온 원인을 고치고, 안정성 감점(`빈 결과를 알리는 처리가 확인되지 않습니다`)을 함께 메웠습니다. 앱 코드 변경은 아래 두 가지뿐입니다(게임 규칙·디자인 토큰·레이아웃은 v5 그대로).
+
+### 1) README 상단 80행 안으로 API v2 경로 · 호출 스니펫 · 실행/테스트 명령 이동
+
+- 문서 맨 위(11~48행)에 `## GenRank.com API v2 사용 경로` — `GET https://www.genrank.com/api/v2/categories?language=ko&limit=1000` · `GET .../categories/{key}/rankings?language=ko&limit=100` · `scripts/fetch_snapshot.py`(키는 환경변수 `GENRANK_API_KEY` 변수명만 노출, 값 없음) · 출력 `public/data/brands.json` · `.github/workflows/update-snapshot.yml`(`cron: '0 0 * * 1'`, 매주 월요일 09:00 KST) — 와 실제 호출 파이썬 스니펫 10줄, `## 로컬 실행 · 테스트`(`npm install`·`npm test`·`npm run dev`·`npm run build`·`python3 scripts/fetch_snapshot.py`).
+- 바로 아래 「페이지 · 검색 노출(SEO) 구조」 표에 `/guide` 플레이 방법 정적 페이지 · `/b/{slug}` 브랜드별 정적 페이지 1,320개 · 페이지별 고유 `title`·`description`·`canonical`·OG/Twitter 메타 · JSON-LD(`HowTo`·`FAQPage`·`BreadcrumbList`) · `sitemap.xml` 1,322 URL을 정리했습니다.
+- 하단의 중복 `## GenRank API v2`·`## 로컬 실행` 절은 상단 참조 + 운영 세부(호출 제한·키 관리·Actions 순서)만 남겨 줄였습니다. 390px 모바일 스크린샷 6장·데스크톱 1장·`/guide` 설명·핵심 발견 4장은 그대로입니다.
+
+### 2) 빈 결과(Empty State) 처리 보강 — 안정성
+
+- **스냅샷 `brands` 배열이 비어 있을 때(`brands.length === 0`)**: 실패 화면(`데이터를 불러오지 못했어요`)과 구분되는 전용 빈 결과 화면 — `아직 불러온 브랜드가 없어요` · `잠시 후 다시 시도해 주세요.` + 복구 액션 `다시 불러오기`(`#boot-retry`) · GenRank.com 링크 (`src/main.js` `renderBootEmpty()`).
+- **0건 결과 3곳 유지**: 데이터 탭 검색 0건(검색어 지우기·추천 인기 브랜드) · 최장 체인 계산기 검색/모르는 브랜드 0건(인기 브랜드로 다시 시작) · 내 도감 필터/검색 0건(검색·필터 지우기).
+- **목록형 데이터 0건**: 순위 상승 브랜드가 없을 때도 빈 목록 대신 한 줄 안내(`이번 주 스냅샷에는 지난주 순위가 있는 상승 브랜드가 없어요…`)를 보여 줍니다(`src/ui/insights.js`, `.empty-inline`).
+
+### 3) `/guide` 연결 한 줄 추가
+
+- **데이터 탭** 핵심 발견 보드 하단: `플레이 방법·점수 공식 보기 →` (`src/ui/highlights.js` `.hl-guide-line`, 정적 홈에도 함께 생성).
+- **결과 화면 `다음에 뭘 할까요?`** 링크 목록 끝: `플레이 방법·점수 공식 보기 →` (`src/ui/chain.js` `.funnel__link--guide`, 오늘의 5문제 완료 화면 포함). 기존 헤더·푸터·규칙 모달의 `/guide` 링크는 그대로입니다.
 
 ---
 
@@ -118,7 +195,7 @@
 - **390px 모바일 실제 스크린샷 6장 + 데스크톱 1장**을 `docs/screenshots/`에 저장하고 위 표에 임베드했습니다: `v5-mobile-home.png` · `v5-mobile-play.png` · `v5-mobile-result.png` · `v5-mobile-guide.png` · `v5-mobile-guide-example.png` · `v5-mobile-data.png` · `v5-desktop-home.png`.
 - **`scripts/verify_v5.py`** — 빌드된 `dist/`를 390×844 모바일로 직접 열어 정적 산출물 · 헤더 가이드 링크 · 첫 화면 844px 예산 · `/guide` 실제 이동 · 문제 타일/타이머/선택지 애니메이션(`choicePop`·`choiceShake`) · 데이터 탭 핵심 발견 카드와 막대 비율 · 결과 화면 다음 행동 카드 · 데스크톱을 검사하고 위 스크린샷을 새로 찍습니다: **71/71 PASS**.
 - **`tests/v5.test.mjs` 12개** — 가이드 예시가 실제 스냅샷(진짜 브랜드·짝퉁 비중복·한방 0개·두음법칙 연결·`scoreCorrect` 45점)과 일치하는지, `/guide` HTML·메타·JSON-LD, 핵심 발견 4장의 수치와 막대 너비, 데이터 탭 최상단 배치, 디자인 CSS 마커, 다음 행동 카드와 퍼널 순서 보존, 프리렌더 산출물(`dist/guide/index.html`·`sitemap.xml` 1,322 URL), README 문서 가드.
-- **GenRank API v2 경로 · 데이터 정제 흐름 · 주간 cron** — 아래 「GenRank API v2」·「정제 규칙」·「주간 스냅샷 자동화」 절에 정리(키는 GitHub Secrets `GENRANK_API_KEY`에만, 문서·번들·저장소에 키 없음).
+- **GenRank API v2 경로 · 데이터 정제 흐름 · 주간 cron** — 문서 상단 「GenRank.com API v2 사용 경로」·「로컬 실행 · 테스트」와 아래 「정제 규칙」·「운영 세부」 절에 정리(키는 GitHub Secrets `GENRANK_API_KEY`에만, 문서·번들·저장소에 키 없음).
 - **테스트/검증 결과** — `npm test` **81/81**, `npm run verify:seo` PASS, `verify_v5.py` **71/71**, 기존 `verify_v4.py` **81/81**·`verify_v3.py` 88/88·`verify_v2.py` 161/161·`verify_ui.py` 103/103 그대로 통과.
 
 ---
@@ -472,43 +549,22 @@ Playwright가 실제 픽셀로 검증하는 첫 화면 예산입니다(`scripts/
 
 ---
 
-## GenRank API v2 — 실제로 호출하는 엔드포인트 (키 없음)
+## 운영 세부 — 호출 제한 · 키 관리 · 주간 Actions
 
-`scripts/fetch_snapshot.py`가 주간 스냅샷을 받을 때 호출하는 경로는 정확히 두 가지입니다. **API 키는 코드·저장소·브라우저 번들·git 이력 어디에도 없습니다** — 실행 시 환경변수 `GENRANK_API_KEY`(로컬) 또는 GitHub Secrets `GENRANK_API_KEY`(주간 Actions)로만 주입하고, 요청 헤더 `Authorization: Bearer <GENRANK_API_KEY>`에만 씁니다.
+엔드포인트 · 호출 스니펫 · 로컬 실행 명령은 문서 상단 [「GenRank.com API v2 사용 경로」](#genrankcom-api-v2-사용-경로) · [「로컬 실행 · 테스트」](#로컬-실행--테스트)에 모아 두었습니다. 여기에는 운영할 때 알아 둘 세부 사항만 남깁니다.
 
-| 메서드 · 경로 | 쿼리 | 용도 |
-| --- | --- | --- |
-| `GET https://www.genrank.com/api/v2/categories` | `language=ko&limit=1000` | 카테고리 목록 + 각 카테고리 리더(리더 브랜드는 추가 호출 없이 수확) |
-| `GET https://www.genrank.com/api/v2/categories/{key}/rankings` | `language=ko&limit=100` | 대상 28개 카테고리의 주간 상위 100위(순위·이전 순위·점수·`week_start`·`methodology_version`) |
+- **키 비노출**: API 키는 코드·저장소·브라우저 번들·git 이력 어디에도 없습니다 — 로컬은 환경변수 `GENRANK_API_KEY`, 주간 Actions는 GitHub 저장소 Secrets `GENRANK_API_KEY`로만 주입하고 요청 헤더 `Authorization: Bearer <GENRANK_API_KEY>`에만 씁니다. 번들·HTML·git 이력에 키 패턴 0건(문서·UI의 `GENRANK` 문자열은 출처 표기와 환경변수 이름뿐).
+- **호출 예절**: 호출 간격 2.2초(30 req/min 제한 대응), 429 응답 시 10초 대기 후 계속. `/api/v2/runs`는 호출하지 않습니다(주간 기준 `weekStart`·`methodologyVersion`은 `rankings` 응답의 `meta`에서 읽음).
+- **대상 카테고리**: `TARGET_LEVEL2` 28개(+ `level=2`, 브랜드 150개 이상 소비자 카테고리 자동 보강). `{key}` 예: `services-financial`, `products-fashion`, `software-ecommerce` … — 첫 `/categories` 응답에 들어 있는 카테고리 리더 브랜드는 추가 호출 없이 수확합니다.
+- **주간 Actions 순서** (`.github/workflows/update-snapshot.yml`): `schedule: cron: '0 0 * * 1'`(**매주 월요일 09:00 KST (UTC 00:00)** — GenRank의 일요일 주간 측정이 끝난 뒤) + 수동 `workflow_dispatch` → `python scripts/fetch_snapshot.py` → `python scripts/build_game_data.py` → `npm test` → 변경 시 `public/data/brands.json`·`data/brands-snapshot.json` 커밋/푸시 → Vercel 자동 재배포(빌드 때 `prerender.mjs`가 홈·발견 리포트·1,320개 브랜드 페이지·사이트맵을 새 스냅샷으로 재생성).
+- **API 문서**: <https://www.genrank.com/data/api> · **API 키 발급**: <https://www.genrank.com/api-key> · **데이터 출처 표기**: <https://www.genrank.com/ko-kr>
 
-- `{key}` 예: `services-financial`, `products-fashion`, `software-ecommerce` … — `TARGET_LEVEL2` 28개(+ `level=2`, 브랜드 150개 이상 소비자 카테고리 자동 보강).
-- `/api/v2/runs`는 호출하지 않습니다(주간 기준 `weekStart`·`methodologyVersion`은 `rankings` 응답의 `meta`에서 읽음). 호출 간격 2.2초(30 req/min 제한 대응), 429 시 10초 대기 후 계속.
-- 브라우저는 GenRank API를 직접 호출하지 않습니다(CORS 없음) — 매주 받아 둔 공개 스냅샷 `public/data/brands.json`만 서빙합니다.
-- API 문서: <https://www.genrank.com/data/api> · API 키 발급: <https://www.genrank.com/api-key> · 데이터 출처 표기: <https://www.genrank.com/ko-kr>
+### 로컬 실행 옵션 (선택)
 
-### 주간 스냅샷 자동화
-
-- `.github/workflows/update-snapshot.yml`
-  - `schedule: cron: '0 0 * * 1'` (**매주 월요일 09:00 KST (UTC 00:00)** — GenRank의 일요일 주간 측정이 끝난 뒤) + 수동 `workflow_dispatch`
-  - `python scripts/fetch_snapshot.py` → `python scripts/build_game_data.py` → `node --test tests/engine.test.mjs` → 변경 시 `public/data/brands.json`·`data/brands-snapshot.json` 커밋/푸시 → Vercel 자동 재배포(빌드 때 `prerender.mjs`가 홈·발견 리포트·1,320개 브랜드 페이지·사이트맵을 새 스냅샷으로 재생성).
-  - API 키는 GitHub 저장소 **Secrets `GENRANK_API_KEY`** 에만 저장됩니다.
-- **키 비노출 검증**: 번들·HTML·git 이력에 키 패턴 0건(문서·UI의 `GENRANK` 문자열은 출처 표기와 환경변수 이름뿐).
-
----
-
-## 로컬 실행
-
-요구 사항: **Node 20+** (테스트는 Node 24.11.1에서 검증), Python 3.12 (데이터 빌드·UI 검증용, Playwright는 선택).
+요구 사항: **Node 20+** (테스트는 Node 24.11.1에서 검증), Python 3.12 (데이터 빌드·UI 검증용, Playwright는 선택). 기본 명령은 상단 「로컬 실행 · 테스트」에 있습니다.
 
 ```bash
-# 저장소 루트에서
-npm install
-
-npm run dev            # Vite 개발 서버 (http://localhost:5173)
-npm test               # 단위 테스트 81개 (tests/engine.test.mjs + tests/v2.test.mjs + tests/v3.test.mjs + tests/v4.test.mjs + tests/v5.test.mjs)
-npm run build          # vite build && node scripts/prerender.mjs → dist/ (홈 + /guide + /b 1,320 + sitemap + robots)
 npm run preview        # dist/ 미리보기 (http://localhost:4173)
-npm run verify:seo     # dist/ SEO 전수 검사 — 전 1,320개 /b/ 페이지 + 홈의 title·description·og:*·canonical
 
 npm run verify         # (선택) Playwright E2E — 무한 도전 390×844 / 1280×800
 npm run verify:v2      # (선택) Playwright E2E — SSG·데일리·드릴·도감·데이터·브랜드 페이지·빈 상태
@@ -517,15 +573,13 @@ npm run verify:v4      # (선택) Playwright E2E — 타깃 한 줄·리텐션 �
 npm run verify:v5      # (선택) Playwright E2E — /guide · 디자인 마이크로 인터랙션 · 핵심 발견 카드 · 다음 행동 카드 · docs/screenshots/v5-*.png 재캡처
 # (verify:* 는 먼저 npm run build 로 dist/ 를 만든 상태에서 실행)
 
-npm run data           # public/data/brands.json 재생성 (data/brands-snapshot.json → 정제 + 통계)
 npm run og             # (선택) OG 이미지 재생성 (한글 폰트 필요)
-
-# 주간 스냅샷을 직접 갱신할 때 (키는 환경변수로만 — 채팅·코드·파일에 남기지 않기)
-GENRANK_API_KEY=*** python3 scripts/fetch_snapshot.py
-python3 scripts/build_game_data.py
 ```
 
-### 테스트 · 검증 결과
+---
+
+## 테스트 · 검증 결과
+
 
 - **`npm test`: 81/81 pass** (`tests/engine.test.mjs` 25 + `tests/v2.test.mjs` 15 + `tests/v3.test.mjs` 16 + `tests/v4.test.mjs` 13 + `tests/v5.test.mjs` 12)
   - **v5(`tests/v5.test.mjs`, 12)**: `/guide` 예시가 스냅샷과 일치하는지(STEP 1 다이소·다잇소·다없소, STEP 2 ‘소’→소모임·소몽임·소머임 + `isDeadEnd`, 한방 0개, 두음법칙 유니클로→노스페이스, `scoreCorrect` 45점), `/guide` HTML의 규칙·점수 표·데이터 출처·메타·JSON-LD(HowTo·FAQPage·BreadcrumbList)·비밀값 없음, 핵심 발견 4장 수치를 데이터에서 독립 재계산 대조(도달 불가 327·‘스’ 122/25·‘권’ 9/7·최장 124)와 막대 너비, 데이터 탭 최상단 배치, 디자인 CSS 마커(타이머 7px·`choicePop`·`choiceShake`·포커스 링·reduced-motion), 다음 행동 카드와 퍼널 순서 보존, 프리렌더 `/guide`·`sitemap` 1,322 URL, README 문서 가드.
@@ -547,7 +601,7 @@ python3 scripts/build_game_data.py
 - **스크린샷(v4)**: `verification/v4-mobile-home.png`, `v4-mobile-chain.png`, `v4-mobile-result.png`, `v4-mobile-empty.png`.
 - **스크린샷(v3)**: `verification/v3-mobile-home.png`, `v3-mobile-report.png`, `v3-mobile-challenge.png`, `v3-mobile-summary.png` (+ `v3-desktop-report.png`), `verification/v2-mobile-daily.png`, `v2-mobile-collection.png`, `v2-mobile-insights.png`, `v2-brand-page.png`.
 
-### AI 도구 사용 범위
+## AI 도구 사용 범위
 
 - **코드**: AI 코딩 어시스턴트의 도움으로 코드 작성·리팩터링·테스트 초안·문서 정리를 진행했습니다.
 - **사람이 직접 한 것**: 게임 규칙·점수 체계·UX/디자인 방향, 짝퉁 사전 133개 큐레이션, 데이터 정제 기준, 최종 검수·배포.

@@ -85,7 +85,7 @@ export function createInsightsView(root, dataset, insights, engine, app, getRepo
             <h3 id="risers-title">이번 주 순위 상승 TOP 5</h3>
             <span class="section-tag">지난주 300위 이내 · 카테고리 순위</span>
           </div>
-          <ol class="riser-list">
+          ${insights.risers.length ? `<ol class="riser-list">
             ${insights.risers.map((r, i) => `
               <li class="riser-item">
                 <span class="riser-rank">${i + 1}</span>
@@ -96,7 +96,7 @@ export function createInsightsView(root, dataset, insights, engine, app, getRepo
                 </div>
                 <a class="insight-ext" ${linkAttrs(r.url)}>GenRank ↗</a>
               </li>`).join('')}
-          </ol>
+          </ol>` : `<p class="empty-inline" role="status">이번 주 스냅샷에는 지난주 순위가 있는 상승 브랜드가 없어요. 다음 주 스냅샷이 갱신되면 다시 계산됩니다.</p>`}
           ${insights.fallers.length ? `
           <p class="insight-foot">하락 TOP 3: ${insights.fallers.map((f) => `<a href="${brandHref(f.slug)}">${esc(f.name)}</a> <span class="delta delta--down">▼${formatNumber(Math.abs(f.delta))}</span>`).join(' · ')}</p>` : ''}
         </section>
@@ -164,7 +164,7 @@ export function createInsightsView(root, dataset, insights, engine, app, getRepo
 
         <section class="panel-note panel-note--source">
           <p>데이터 출처: <a href="${esc(snap.sourceUrl)}" target="_blank" rel="noopener noreferrer">GenRank.com</a> (한국어 인덱스 · ${snapLabel}) · API v2 <code>language=ko</code> · methodology v${esc(snap.methodologyVersion)} · 스냅샷 ${esc((snap.generatedAt || '').slice(0, 10))}</p>
-          <p>브랜드별 순위·점수·이어지는 브랜드는 <a href="${brandHref(engine.brands[0].slug)}">/b/브랜드</a> 도감 페이지에서, 실제 GenRank 순위는 각 링크에서 확인할 수 있어요.</p>
+          <p>브랜드별 순위·점수·이어지는 브랜드는 <a href="${engine.brands[0] ? brandHref(engine.brands[0].slug) : '/guide'}">/b/브랜드</a> 도감 페이지에서, 실제 GenRank 순위는 각 링크에서 확인할 수 있어요.</p>
         </section>
       </div>`;
 
