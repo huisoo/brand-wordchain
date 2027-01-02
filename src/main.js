@@ -42,6 +42,7 @@ let engine = null;
 let insights = null;
 let graphReport = null;
 let calcGraph = null;
+let weeklyDiff = null;
 let challengeQuery = null;
 let playTabChallenge = false;
 let dueumOn = readStoredBool(DUEUM_KEY, true);
@@ -312,7 +313,7 @@ function renderShell() {
     <div id="toast-root" aria-live="polite"></div>`;
 
   collectionView = createCollectionView(document.getElementById('panel-collection'), engine, app);
-  insightsView = createInsightsView(document.getElementById('panel-data'), dataset, insights, engine, app, () => app.getGraphReport());
+  insightsView = createInsightsView(document.getElementById('panel-data'), dataset, insights, engine, app, () => app.getGraphReport(), () => weeklyDiff);
   renderSide();
   updateCollectionBadge();
   updatePlayTabLabel();
@@ -656,6 +657,18 @@ window.addEventListener('hashchange', () => {
 
 // ---- boot -----------------------------------------------------------------
 
+// 주간 변화 카드(public/data/weekly-diff.json)는 있으면 좋은 보조 정보 — 없다고 앱이 깨지면 안 된다.
+async function loadWeeklyDiff() {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}data/weekly-diff.json`, { cache: 'no-cache' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data && typeof data === 'object' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 async function boot() {
   renderBoot();
   try {
@@ -671,6 +684,7 @@ async function boot() {
     }
     engine = createEngine(brands);
     insights = computeWeeklyInsights(dataset);
+    weeklyDiff = await loadWeeklyDiff();
     app.snapshot = {
       weekStart: dataset.weekStart || '',
       weekLabel: dataset.weekLabel || '',

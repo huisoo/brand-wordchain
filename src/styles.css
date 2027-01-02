@@ -5217,3 +5217,427 @@ a.bridge-slot:hover {
   background: var(--blue-wash);
   color: var(--blue-deep);
 }
+
+/* ---- v7 주차별 변화 추적 (weekly-diff card in 데이터 tab) ---- */
+
+.weekly-diff .wd-lead {
+  margin-bottom: 14px;
+}
+
+.wd-stats {
+  display: grid;
+  gap: 8px;
+}
+
+.wd-stats--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.wd-stats--4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+
+.wd-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+}
+
+.wd-stats span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.wd-stats strong {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.wd-stats .wd-stat-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.wd-delta {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.wd-delta--up {
+  background: var(--blue-wash);
+  color: var(--blue-deep);
+}
+
+.wd-delta--down {
+  background: var(--red-fill);
+  color: var(--red);
+}
+
+.wd-delta--same {
+  background: var(--line);
+  color: var(--ink-2);
+}
+
+.wd-block {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.wd-block:first-of-type {
+  margin-top: 0;
+}
+
+.wd-block h3 {
+  margin: 0 0 9px;
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.wd-count {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--blue);
+}
+
+.wd-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.wd-more {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.wd-brands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wd-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 12.5px;
+}
+
+.wd-brand__name {
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.wd-brand__name:hover {
+  color: var(--blue);
+}
+
+.wd-rank {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--blue-deep);
+  font-variant-numeric: tabular-nums;
+}
+
+.wd-brand__cat {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.wd-brand__ext {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+.wd-brand__ext:hover {
+  color: var(--blue);
+}
+
+.wd-bridges {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wd-bridge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  font-size: 12.5px;
+}
+
+.wd-bridge__node {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.wd-bridge__node a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.wd-bridge__node--new {
+  border-color: var(--blue);
+  background: var(--blue-wash);
+}
+
+.wd-bridge__node--new a {
+  color: var(--blue-deep);
+}
+
+.wd-new-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--blue);
+  white-space: nowrap;
+}
+
+.wd-bridge__arrow {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-3);
+}
+
+.wd-risers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wd-riser {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 12.5px;
+}
+
+.wd-riser__no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--blue-wash);
+  color: var(--blue-deep);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.wd-riser__name {
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.wd-riser__name:hover {
+  color: var(--blue);
+}
+
+.wd-riser__meta {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.wd-riser__ext {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+.wd-removed-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.wd-removed {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  text-decoration: line-through;
+}
+
+.wd-removed small {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+@media (max-width: 420px) {
+  .wd-stats--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wd-stats--3 > div:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- v7 「어떤 브랜드?」 lookup strip (wrong answer / review → /b/{slug} 도감) ---- */
+
+.brand-lookup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+  text-align: left;
+}
+
+.brand-lookup--miss {
+  border-color: #f6d5d9;
+  background: var(--red-fill);
+}
+
+.brand-lookup__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.brand-lookup__q {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.brand-lookup__score {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.brand-lookup__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.brand-lookup__cta {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand-lookup__cta:hover {
+  background: var(--blue-deep);
+}
+
+.brand-lookup__ext {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand-lookup__ext:hover {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+
+.brand-lookup--compact {
+  margin-top: 6px;
+  padding: 6px 9px;
+  gap: 4px 8px;
+}
+
+.brand-lookup--compact .brand-lookup__q {
+  font-size: 11.5px;
+}
+
+.brand-lookup--compact .brand-lookup__score {
+  font-size: 10.5px;
+}
+
+.brand-lookup--compact .brand-lookup__cta {
+  padding: 3px 8px;
+  font-size: 10.5px;
+}
+
+.brand-lookup--compact .brand-lookup__ext {
+  padding: 3px 7px;
+  font-size: 10px;
+}
+
+@media (max-width: 420px) {
+  .brand-lookup {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

@@ -6,6 +6,7 @@ import { brandHref } from './collection.js';
 import { esc, linkAttrs } from './dom.js';
 import { discoveryReportHTML } from './discovery.js';
 import { highlightsBoardHTML } from './highlights.js';
+import { weeklyDiffCardHTML } from './weekly-diff.js';
 import { emptyStateHTML } from './empty.js';
 
 function deltaBadge(delta) {
@@ -14,7 +15,7 @@ function deltaBadge(delta) {
   return '<span class="delta delta--same">–</span>';
 }
 
-export function createInsightsView(root, dataset, insights, engine, app, getReport = null) {
+export function createInsightsView(root, dataset, insights, engine, app, getReport = null, getWeeklyDiff = null) {
   const state = { query: '' };
   const snap = insights.snapshot;
 
@@ -57,10 +58,12 @@ export function createInsightsView(root, dataset, insights, engine, app, getRepo
   function render() {
     const snapLabel = `${esc(snap.weekStart)} · ${esc(snap.weekLabel)}`;
     const report = typeof getReport === 'function' ? getReport() : null;
+    const weeklyDiff = typeof getWeeklyDiff === 'function' ? getWeeklyDiff() : null;
     root.innerHTML = `
       <div class="insights-panel">
         ${highlightsBoardHTML(report, { id: 'data-highlights-title' })}
         ${discoveryReportHTML(report)}
+        ${weeklyDiffCardHTML(weeklyDiff)}
         <section class="panel-card" aria-labelledby="data-title">
           <div class="panel-head">
             <div>
